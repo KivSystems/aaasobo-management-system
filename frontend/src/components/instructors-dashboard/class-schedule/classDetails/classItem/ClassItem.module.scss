@@ -86,3 +86,11 @@
     gap: 20px;
   }
 }
+
+@media (max-width: $mobile-max) {
+  .classItem__head,
+  .classItem__buttons {
+    flex-wrap: wrap;
+    gap: $space-2;
+  }
+}

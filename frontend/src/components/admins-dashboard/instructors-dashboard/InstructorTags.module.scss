@@ -3,7 +3,7 @@
 .container {
   display: grid;
   gap: 20px;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
 }
 
 .panel {
@@ -15,6 +15,7 @@
 
 .search {
   width: 100%;
+  min-width: 0;
   border: 1px solid #c8cfdd;
   border-radius: ui.$radius-md;
   padding: 10px ui.$space-3;
@@ -53,7 +54,7 @@
 
 .addRow {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: ui.$space-2;
   align-items: center;
 }
