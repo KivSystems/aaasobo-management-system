@@ -4,15 +4,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 100vh;
+  min-height: 100dvh;
+  padding: $space-6 $space-3;
   background-color: $white-background;
 }
 
 .container {
-  margin: 2rem;
-  padding: 60px 30px 30px;
+  padding: 60px clamp($space-4, 6vw, $space-8) $space-8;
   border: 1px solid $gray-background;
-  border-radius: 0.5rem;
+  border-radius: $radius-md;
   box-shadow: 2px 4px 6px rgba(0, 0, 0, 0.3);
   position: relative;
   background-color: white;
@@ -39,7 +39,7 @@
   flex-grow: 0;
 
   h1 {
-    font-size: 1.5rem;
+    font-size: $font-2xl;
   }
 
   p {

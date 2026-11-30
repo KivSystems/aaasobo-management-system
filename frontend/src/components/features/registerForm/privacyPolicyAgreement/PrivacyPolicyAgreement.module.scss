@@ -1,11 +1,11 @@
 @use "@/styles/variables.module.scss" as *;
 
 .label {
-  font-size: 14px;
+  font-size: $font-sm;
   margin-bottom: 5rem;
 
   input {
-    margin-right: 0.25rem;
+    margin-right: $space-1;
   }
 }
 

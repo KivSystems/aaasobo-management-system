@@ -11,7 +11,7 @@
 .container {
   padding: 70px 30px 30px;
   border: 1px solid $gray-background;
-  border-radius: 0.5rem;
+  border-radius: $radius-md;
   box-shadow: 2px 4px 6px rgba(0, 0, 0, 0.3);
   position: relative;
   background-color: white;

@@ -5,7 +5,7 @@
   min-height: 100vh;
   align-items: center;
   justify-content: center;
-  padding: 2rem 1rem;
+  padding: $space-8 $space-4;
   background-color: $white-background;
 
   &__title {
@@ -36,10 +36,10 @@
     width: 100%;
     max-width: 360px;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: $space-3;
     padding: 88px 30px 30px;
     border: 1px solid $gray-background;
-    border-radius: 0.5rem;
+    border-radius: $radius-md;
     background-color: white;
     box-shadow: 2px 4px 6px rgba(0, 0, 0, 0.3);
   }
@@ -47,7 +47,7 @@
   &__links {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: $space-3;
   }
 
   &__link {
@@ -56,10 +56,10 @@
     align-items: center;
     justify-content: center;
     border: 1px solid transparent;
-    border-radius: 0.375rem;
+    border-radius: $radius-control;
     background-color: $blue-primary;
     color: #ffffff;
-    font-size: 0.875rem;
+    font-size: $font-sm;
     font-weight: 500;
     text-decoration: none;
     transition:
@@ -80,10 +80,10 @@
 
 @media (max-width: 420px) {
   .home {
-    padding: 1rem;
+    padding: $space-4;
 
     &__panel {
-      padding: 88px 20px 24px;
+      padding: 88px 20px $space-6;
     }
 
     &__title {

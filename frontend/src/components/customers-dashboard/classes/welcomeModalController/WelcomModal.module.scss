@@ -1,6 +1,8 @@
+@use "@/styles/variables.module.scss" as ui;
+
 .welcomeModal {
   padding: clamp(1rem, 5vw, 2rem);
-  border-radius: 1rem;
+  border-radius: ui.$radius-panel;
   background-color: #fff;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   max-width: 950px;
@@ -11,21 +13,21 @@
 .welcomeModal__title {
   font-size: clamp(1.25rem, 4.5vw, 1.5rem);
   font-weight: bold;
-  margin-bottom: 1rem;
+  margin-bottom: ui.$space-4;
   color: #333;
 }
 
 .welcomeModal__description {
-  font-size: 1rem;
+  font-size: ui.$font-md;
   color: #555;
-  margin-bottom: 1rem;
-  line-height: 1.5;
+  margin-bottom: ui.$space-4;
+  line-height: ui.$line-body;
 }
 
 .welcomeModal__declineClass {
   font-size: 0.9rem;
   color: #666;
-  margin-bottom: 1.5rem;
+  margin-bottom: ui.$space-6;
 }
 
 .welcomeModal__link {
@@ -40,7 +42,7 @@
 }
 
 .welcomeModal__button {
-  margin-top: 1rem;
+  margin-top: ui.$space-4;
 }
 
 .welcomeModal__description,

@@ -1,17 +1,17 @@
 @use "@/styles/variables.module.scss" as *;
 
 .container {
-  padding: 1rem;
+  padding: $space-4;
   background: white;
-  border-radius: 6px;
+  border-radius: $radius-control;
 }
 
 .calendarHeader {
-  margin-bottom: 1rem;
+  margin-bottom: $space-4;
   text-align: center;
 
   h3 {
-    margin: 0 0 0.5rem 0;
+    margin: 0 0 $space-2 0;
     font-size: 1.1rem;
     color: $text-dark;
   }
@@ -31,12 +31,12 @@
 
 @media (max-width: 640px) {
   .container {
-    padding: 0.75rem;
+    padding: $space-3;
   }
 
   .calendarHeader {
     h3 {
-      font-size: 1rem;
+      font-size: $font-md;
     }
 
     p {
@@ -54,7 +54,7 @@
       display: flex;
       justify-content: center;
       flex-wrap: wrap;
-      gap: 0.25rem;
+      gap: $space-1;
     }
 
     :global(.fc-toolbar-title) {
@@ -64,7 +64,7 @@
 
     :global(.fc-button) {
       font-size: 0.7rem;
-      padding: 0.25rem 0.4rem;
+      padding: $space-1 0.4rem;
     }
 
     :global(.fc-col-header-cell-cushion) {

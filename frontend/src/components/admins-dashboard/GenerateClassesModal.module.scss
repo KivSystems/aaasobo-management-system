@@ -12,13 +12,13 @@
     text-align: center;
     font-size: 1.6rem;
     font-weight: 600;
-    margin: 0 0 12px;
+    margin: 0 0 $space-3;
   }
 
   .description {
     max-width: 480px;
-    line-height: 1.5;
-    margin: 0 0 12px;
+    line-height: $line-body;
+    margin: 0 0 $space-3;
   }
 
   .actionButton {
@@ -43,12 +43,12 @@
   .icon {
     width: 2rem;
     height: 2rem;
-    margin-right: 1rem;
+    margin-right: $space-4;
   }
 
   p,
   select {
-    font-size: 1rem;
+    font-size: $font-md;
     cursor: pointer;
   }
 }

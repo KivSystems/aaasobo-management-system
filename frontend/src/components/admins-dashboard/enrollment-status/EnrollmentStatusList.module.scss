@@ -2,37 +2,37 @@
 
 .container {
   background: $white-background;
-  border-radius: 0.5rem;
-  padding: 1rem;
+  border-radius: $radius-md;
+  padding: $space-4;
   width: 100%;
 }
 .container h1 {
   color: $text-dark;
-  font-size: 1.5rem;
+  font-size: $font-2xl;
   margin: 0;
 }
 .description {
   color: #5f6368;
-  font-size: 0.875rem;
-  margin: 0.25rem 0 1rem;
+  font-size: $font-sm;
+  margin: $space-1 0 $space-4;
 }
 .controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: $space-3;
   justify-content: space-between;
-  margin-bottom: 0.75rem;
+  margin-bottom: $space-3;
 }
 .controls input {
   border: 1px solid #d1d5db;
-  border-radius: 0.5rem;
-  font-size: 0.875rem;
-  padding: 0.5rem 0.65rem;
+  border-radius: $radius-md;
+  font-size: $font-sm;
+  padding: $space-2 0.65rem;
   width: min(100%, 360px);
 }
 .controlButtons {
   display: flex;
-  gap: 0.5rem;
+  gap: $space-2;
 }
 .controls button,
 .pagination button {
@@ -112,17 +112,17 @@
 }
 .empty {
   border: 1px dashed #d1d5db;
-  border-radius: 0.5rem;
-  padding: 2rem;
+  border-radius: $radius-md;
+  padding: $space-8;
   text-align: center;
 }
 .pagination {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: $space-2;
   font-size: 0.825rem;
-  margin-top: 0.75rem;
+  margin-top: $space-3;
 }
 .pagination .activePage {
   background: $blue_primary;
@@ -131,8 +131,8 @@
 .pagination label {
   align-items: center;
   display: flex;
-  gap: 0.5rem;
-  margin-left: 0.5rem;
+  gap: $space-2;
+  margin-left: $space-2;
 }
 .pagination select {
   border: 1px solid #d1d5db;
@@ -141,12 +141,12 @@
 }
 @media (max-width: 600px) {
   .container {
-    padding: 1rem;
+    padding: $space-4;
   }
   .controls {
     display: block;
   }
   .controlButtons {
-    margin-top: 0.75rem;
+    margin-top: $space-3;
   }
 }

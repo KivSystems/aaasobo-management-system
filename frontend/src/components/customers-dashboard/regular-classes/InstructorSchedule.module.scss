@@ -10,18 +10,18 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  padding: 2rem;
+  gap: $space-2;
+  padding: $space-8;
   text-align: center;
   color: $text-light;
-  font-size: 0.875rem;
+  font-size: $font-sm;
 }
 
 .errorContainer {
   color: white;
   background: $red-alert;
   border: 1px solid $red-alert-hover;
-  border-radius: 6px;
+  border-radius: $radius-control;
 }
 
 .spinner {
@@ -47,16 +47,16 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   min-height: 12.5rem;
   border: 1px solid $border-light;
-  border-radius: 8px;
+  border-radius: $radius-md;
   overflow: hidden;
   background: white;
 }
 
 .dayHeader {
-  padding: 0.5rem 0.25rem;
+  padding: $space-2 $space-1;
   text-align: center;
   font-weight: 600;
-  font-size: 0.875rem;
+  font-size: $font-sm;
   color: $text-dark;
   background: $background-light;
   border-bottom: 1px solid $border-light;
@@ -73,17 +73,17 @@
 
 .daySlots {
   display: grid;
-  gap: 0.5rem;
-  padding: 0.5rem;
+  gap: $space-2;
+  padding: $space-2;
 }
 
 .timeSlot {
   background: transparent;
   color: $text-medium;
   border: 1px solid $border-light;
-  border-radius: 4px;
-  padding: 0.5rem 0.25rem;
-  font-size: 0.75rem;
+  border-radius: $radius-sm;
+  padding: $space-2 $space-1;
+  font-size: $font-xs;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -104,9 +104,9 @@
 
 .noSlots {
   color: $text-light;
-  font-size: 0.75rem;
+  font-size: $font-xs;
   text-align: center;
-  padding: 1rem 0;
+  padding: $space-4 0;
   font-style: italic;
 }
 
@@ -126,7 +126,7 @@
 
   .dayHeader {
     text-align: start;
-    padding-inline: 0.75rem;
+    padding-inline: $space-3;
   }
 
   .daySlots {
@@ -135,7 +135,7 @@
 
   .timeSlot {
     min-height: 2.75rem;
-    padding: 0.25rem;
-    font-size: 0.875rem;
+    padding: $space-1;
+    font-size: $font-sm;
   }
 }

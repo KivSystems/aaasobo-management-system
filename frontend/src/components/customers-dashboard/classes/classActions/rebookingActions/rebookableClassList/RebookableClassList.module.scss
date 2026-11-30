@@ -1,3 +1,5 @@
+@use "@/styles/variables.module.scss" as ui;
+
 .modal {
   &__list {
     list-style-type: none;
@@ -7,7 +9,7 @@
   &__backBtn {
     display: flex;
     justify-content: center;
-    margin-top: 1rem;
+    margin-top: ui.$space-4;
   }
 }
 
@@ -19,7 +21,7 @@
 
   transition: background-color 0.3s ease;
   background-color: #fafbfe;
-  border-radius: 0.5rem;
+  border-radius: ui.$radius-md;
   min-height: 60px;
 
   &:hover {
@@ -28,19 +30,19 @@
 
   span {
     font-weight: 500;
-    font-size: 1rem;
+    font-size: ui.$font-md;
   }
 
   &__dateTime {
-    padding-left: 1rem;
+    padding-left: ui.$space-4;
   }
 
   &__freeTrialBadge {
     display: block;
     width: fit-content;
-    margin-top: 0.25rem;
+    margin-top: ui.$space-1;
     color: #555;
-    font-size: 12px;
+    font-size: ui.$font-xs;
   }
 
   &__declineClass {

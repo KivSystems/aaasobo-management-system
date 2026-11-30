@@ -2,7 +2,7 @@
 
 .eventBlock {
   min-height: 100%;
-  padding: 1px 4px;
+  padding: 1px $space-1;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -21,7 +21,7 @@
 .statusBadge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: $space-1;
   width: 100%;
   min-width: 0;
   font-size: 10px;

@@ -1,8 +1,10 @@
+@use "@/styles/variables.module.scss" as ui;
+
 .modal {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 2rem;
+  padding: ui.$space-8;
   min-height: 150px;
   width: min(620px, 92vw);
   max-height: 80vh;
@@ -10,20 +12,20 @@
   &__title {
     text-align: center;
     font-size: 1.3rem;
-    margin-bottom: 1rem;
+    margin-bottom: ui.$space-4;
     word-break: break-word;
   }
 
   &__backBtn {
     display: flex;
     justify-content: center;
-    margin-top: 1rem;
+    margin-top: ui.$space-4;
   }
 }
 
 @media (max-width: 640px) {
   .modal {
-    padding: 1.5rem 1rem;
+    padding: ui.$space-6 ui.$space-4;
 
     &__title {
       font-size: 1.05rem;

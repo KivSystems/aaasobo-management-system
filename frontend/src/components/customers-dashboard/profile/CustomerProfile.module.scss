@@ -4,9 +4,9 @@
   display: flex;
   flex-direction: column;
   width: min(100%, 420px);
-  padding: 28px 32px 28px 32px;
+  padding: 28px $space-8 28px $space-8;
   border-radius: 10px;
-  margin-bottom: 1rem;
+  margin-bottom: $space-4;
   box-shadow:
     rgba(0, 0, 0, 0.16) 0px 3px 6px,
     rgba(0, 0, 0, 0.23) 0px 3px 6px;
@@ -18,12 +18,13 @@
   display: flex;
   align-items: center;
   gap: 30px;
-  height: 66px;
-  margin-bottom: 24px;
+  min-height: 66px;
+  margin-bottom: $space-6;
 
   &__profileIconContainer {
     height: 66px;
     width: 66px;
+    flex-shrink: 0;
   }
   &__profileIcon {
     width: 66px;
@@ -31,33 +32,29 @@
   }
 
   &__nameSection {
+    min-width: 0;
     max-width: 300px;
-    margin-right: 10px;
-
-    overflow: hidden;
-    white-space: nowrap;
   }
   &__text {
-    font-size: 14px;
+    font-size: $font-sm;
     font-weight: 300;
     width: 100%;
     color: #3c4043;
   }
   &__inputField {
-    font-size: 20px;
+    font-size: $font-xl;
     font-weight: 400;
     padding: 3px 6px;
     border: 1px solid #ccc;
-    border-radius: 6px;
-    width: 300px;
+    border-radius: $radius-control;
+    width: 100%;
   }
 
   &__name {
-    font-size: 24px;
+    font-size: $font-2xl;
     font-weight: 500;
 
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -66,23 +63,23 @@
 .customerHome {
   min-height: 73px;
   background-color: #f2f2f2;
-  border-radius: 6px;
-  padding: 10px 16px;
+  border-radius: $radius-control;
+  padding: 10px $space-4;
   display: flex;
   flex-direction: column;
-  margin-bottom: 24px;
+  margin-bottom: $space-6;
 
   &__title {
-    font-size: 14px;
+    font-size: $font-sm;
     color: #3c4043;
   }
 
   &__inputField {
     padding: 3px 6px;
-    font-size: 16px;
+    font-size: $font-md;
     font-weight: 400;
     border: 1px solid #ccc;
-    border-radius: 6px;
+    border-radius: $radius-control;
     width: 100%;
     word-break: break-word;
     overflow-wrap: break-word;
@@ -90,28 +87,26 @@
   }
 
   &__name {
-    font-size: 18px;
+    font-size: $font-lg;
     font-weight: 400;
     margin-top: 5px;
 
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 }
 
 .userLeft {
   display: flex;
   align-items: flex-start;
-  margin: 0 0 0 2rem;
+  margin: 0 0 0 $space-8;
 
   &__text {
-    font-size: 16px;
+    font-size: $font-md;
     font-weight: 400;
     line-height: 1.4;
     color: $red-alert;
     width: 100%;
-    margin: 0 0 1rem 0;
+    margin: 0 0 $space-4 0;
   }
 
   &__icon {
@@ -132,5 +127,16 @@
 }
 
 .messageWrapper {
-  margin-bottom: 1rem;
+  margin-bottom: $space-4;
+}
+
+@media (max-width: $mobile-max) {
+  .customerName {
+    gap: $space-3;
+  }
+
+  .customerName__name,
+  .email__name {
+    font-size: $font-md;
+  }
 }

@@ -14,16 +14,16 @@
 }
 
 .birthdate {
-  margin-bottom: 1rem;
+  margin-bottom: $space-4;
 
   &__label {
-    font-size: 14px;
+    font-size: $font-sm;
     margin-bottom: 3px;
   }
 }
 
 .messageWrapper {
-  margin: 0 0 1rem 0;
+  margin: 0 0 $space-4 0;
 }
 
 .buttonsWrapper {

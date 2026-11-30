@@ -3,8 +3,8 @@
 .dragDrop {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  margin-bottom: 1rem;
+  gap: $space-1;
+  margin-bottom: $space-4;
 
   .label {
     font-size: 15px;
@@ -13,14 +13,14 @@
   .documentUploader {
     border: 2px dashed #ccc;
     background-color: #fff;
-    margin-top: 0.25rem;
+    margin-top: $space-1;
     padding: 10px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 10px;
-    border-radius: 8px;
+    border-radius: $radius-md;
 
     &.dragging {
       border: 3px dashed $blue_primary;
@@ -41,11 +41,11 @@
 
   .successFile {
     border: 1px solid #ccc;
-    border-radius: 8px;
+    border-radius: $radius-md;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0.5rem;
+    padding: $space-2;
 
     .successFileInfo {
       display: flex;
@@ -56,7 +56,7 @@
 
     .fileActions {
       cursor: pointer;
-      font-size: 24px;
+      font-size: $font-2xl;
     }
   }
 }

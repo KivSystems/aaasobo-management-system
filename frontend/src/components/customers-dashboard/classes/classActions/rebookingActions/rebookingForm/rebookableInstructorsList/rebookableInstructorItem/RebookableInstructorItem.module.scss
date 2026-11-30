@@ -1,3 +1,5 @@
+@use "@/styles/variables.module.scss" as ui;
+
 .instructorItem {
   display: flex;
   flex-direction: column;
@@ -6,9 +8,9 @@
   height: auto;
   max-width: 200px;
   width: 100%;
-  padding: 0.75rem 0.6rem 0.6rem;
+  padding: ui.$space-3 0.6rem 0.6rem;
   background-color: #ece8e8;
-  border-radius: 8px;
+  border-radius: ui.$radius-md;
   box-shadow:
     rgba(50, 50, 93, 0.25) 0px 2px 5px -1px,
     rgba(0, 0, 0, 0.3) 0px 1px 3px -1px;
@@ -29,7 +31,7 @@
     flex-direction: column;
     justify-content: flex-start;
     align-items: center;
-    gap: 0.5rem;
+    gap: ui.$space-2;
     width: 100%;
     padding-top: 0.4rem;
   }

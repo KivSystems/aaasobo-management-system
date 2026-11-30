@@ -2,7 +2,7 @@
 
 .userStatus {
   &__text {
-    font-size: 16px;
+    font-size: $font-md;
     font-weight: 400;
     width: 100%;
   }
@@ -13,12 +13,12 @@
   align-items: flex-start;
 
   &__text {
-    font-size: 16px;
+    font-size: $font-md;
     font-weight: 400;
     line-height: 1.4;
     color: $red-alert;
     width: 100%;
-    margin: 0 0 1rem 0;
+    margin: 0 0 $space-4 0;
   }
 
   &__icon {
@@ -34,8 +34,8 @@
 .switchContainer {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin: 0.1rem 0 1rem 0;
+  gap: $space-2;
+  margin: 0.1rem 0 $space-4 0;
 }
 
 .userStatusSwitcher {
@@ -54,7 +54,7 @@
     width: calc(50% - 4px);
     height: calc(100% - 8px);
     background: $blue_primary;
-    border-radius: 16px;
+    border-radius: $radius-panel;
     position: absolute;
     top: 4px;
     left: 4px;
@@ -70,7 +70,7 @@
     text-align: center;
     z-index: 1;
     color: $blue_primary;
-    font-size: 16px;
+    font-size: $font-md;
     font-weight: 400;
     transition: all 0.4s ease;
 
@@ -83,15 +83,15 @@
 
 .leavingDate {
   &__text {
-    font-size: 18px;
+    font-size: $font-lg;
     font-weight: 400;
   }
 
   &__inputField {
     padding: 3px 6px;
-    font-size: 20px;
+    font-size: $font-xl;
     font-weight: 400;
-    border-radius: 6px;
+    border-radius: $radius-control;
     width: 200px;
     word-break: break-word;
     overflow-wrap: break-word;

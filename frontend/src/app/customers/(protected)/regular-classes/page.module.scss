@@ -1,5 +1,7 @@
+@use "@/styles/variables.module.scss" as ui;
+
 .header {
-  margin-bottom: 1rem;
-  font-size: 18px;
+  margin-bottom: ui.$space-4;
+  font-size: ui.$font-lg;
   font-weight: 500;
 }

@@ -1,0 +1,44 @@
+@use "@/styles/variables.module.scss" as *;
+
+.calendar {
+  position: relative;
+  min-width: 0;
+}
+
+.headerAction {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-end: $space-2;
+}
+
+@media (min-width: 1025px) {
+  .headerAction {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    z-index: 1;
+    margin: 0;
+  }
+}
+
+@media (max-width: 1024px) {
+  .calendar {
+    :global(.fc-header-toolbar) {
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      gap: $space-2;
+    }
+
+    :global(.fc-toolbar-title) {
+      font-size: $font-md;
+      line-height: $line-tight;
+    }
+
+    :global(.fc-col-header-cell-cushion) {
+      font-size: $font-xs;
+      line-height: $line-tight;
+      text-align: center;
+      white-space: normal;
+    }
+  }
+}

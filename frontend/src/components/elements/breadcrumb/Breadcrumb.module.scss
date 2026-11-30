@@ -1,8 +1,8 @@
 @use "@/styles/variables.module.scss" as *;
 
 .breadcrumb {
-  margin-bottom: 1rem;
-  font-size: 18px;
+  margin-bottom: $space-4;
+  font-size: $font-lg;
   font-weight: 500;
 
   &__list {
@@ -13,7 +13,7 @@
   }
 
   &__item {
-    margin-right: 0.5rem;
+    margin-right: $space-2;
 
     a {
       text-decoration: none;
@@ -26,7 +26,7 @@
   }
 
   &__separator {
-    margin-right: 0.5rem;
+    margin-right: $space-2;
     color: #555;
   }
 }

@@ -8,18 +8,18 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px 20px;
-  padding: 12px;
-  margin-bottom: 16px;
+  gap: $space-3 20px;
+  padding: $space-3;
+  margin-bottom: $space-4;
   background: #f8f9fa;
-  border-radius: 6px;
+  border-radius: $radius-control;
   font-size: 13px;
   color: $text-medium;
 
   > span {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: $space-2;
   }
 }
 

@@ -1,7 +1,7 @@
 @use "@/styles/variables.module.scss" as *;
 
 .prefectureSelect {
-  margin-bottom: 1rem;
+  margin-bottom: $space-4;
 }
 
 .selectWrapper {
@@ -10,8 +10,8 @@
   position: relative;
   border: 1px solid #ccc;
   border-radius: 0.3rem;
-  padding: 0.5rem;
-  margin: 0.25rem 0;
+  padding: $space-2;
+  margin: $space-1 0;
 
   &:focus-within {
     border-color: $blue_primary;
@@ -45,6 +45,6 @@
 
   .select {
     padding-left: unset;
-    font-size: 1rem;
+    font-size: $font-md;
   }
 }

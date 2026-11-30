@@ -10,6 +10,8 @@
 html,
 body {
   max-width: 100vw;
+  font-size: $font-md;
+  line-height: $line-body;
   overflow-x: hidden;
 }
 
@@ -32,9 +34,9 @@ body {
 
 .fc-day-today .fc-daygrid-day-number {
   background-color: $blue-primary !important;
-  border-radius: 180px;
+  border-radius: $radius-pill;
   color: white;
-  height: 20p;
+  min-height: $icon-md;
   width: 32px;
   text-align: center;
   font-size: 0.9rem;
