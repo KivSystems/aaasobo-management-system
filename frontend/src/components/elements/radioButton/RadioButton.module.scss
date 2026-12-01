@@ -1,5 +1,7 @@
+@use "@/styles/variables.module.scss" as ui;
+
 .radioLabel {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: ui.$space-1;
 }

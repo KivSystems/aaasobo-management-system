@@ -75,12 +75,12 @@
 
 @media (max-width: 480px) {
   .maintenanceContainer p:first-of-type {
-    margin-bottom: 2rem;
+    margin-bottom: $space-8;
     font-size: 1.2rem;
   }
 
   .maintenanceContainer p:last-of-type {
-    margin-top: 2rem;
+    margin-top: $space-8;
     font-size: 1.4rem;
   }
 

@@ -467,7 +467,9 @@ export default function ProgressiveBookingFlow({
               )}
             </div>
             {stepStatus.datetime === "current" && (
-              <div className={styles.sectionContent}>
+              <div
+                className={`${styles.sectionContent} ${styles.dateSectionContent}`}
+              >
                 <DateTimeSelection
                   onSlotSelect={handleSlotSelect}
                   isFreeTrial={isFreeTrial}
@@ -506,7 +508,9 @@ export default function ProgressiveBookingFlow({
               )}
             </div>
             {stepStatus.datetime === "current" && (
-              <div className={styles.sectionContent}>
+              <div
+                className={`${styles.sectionContent} ${styles.dateSectionContent}`}
+              >
                 <DateTimeSelection
                   onSlotSelect={handleSlotSelect}
                   isFreeTrial={isFreeTrial}

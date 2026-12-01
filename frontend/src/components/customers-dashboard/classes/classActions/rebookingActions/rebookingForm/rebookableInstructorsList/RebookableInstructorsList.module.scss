@@ -1,10 +1,12 @@
+@use "@/styles/variables.module.scss" as ui;
+
 .rebookableInstructors {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 1.5rem 2rem;
+  padding: ui.$space-6 ui.$space-8;
   width: min(720px, 92vw);
   max-height: 80vh;
 
@@ -12,7 +14,7 @@
     display: grid;
     align-items: stretch;
     flex-grow: 1;
-    gap: 1rem;
+    gap: ui.$space-4;
     width: 100%;
     overflow: auto;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -33,15 +35,15 @@
 
 @media (max-width: 640px) {
   .rebookableInstructors {
-    padding: 1.5rem 1rem;
+    padding: ui.$space-6 ui.$space-4;
   }
 
   .rebookableInstructors__list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
+    gap: ui.$space-3;
   }
 
   .rebookableInstructors__dateTime {
-    font-size: 1rem;
+    font-size: ui.$font-md;
   }
 }

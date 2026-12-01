@@ -5,21 +5,21 @@
   flex-grow: 1;
   display: flex;
   align-items: center;
-  padding: 0 0 0.7rem 0.5rem;
+  padding: 0 0 0.7rem $space-2;
   gap: 30px;
 }
 
 .toolbarSection {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: $space-2;
 }
 
 .calendarHeader {
   width: 32px;
   height: 32px;
   border: 5px solid $blue-primary;
-  border-radius: 180px;
+  border-radius: $radius-pill;
   color: white;
   background-color: $blue-primary;
 }
@@ -41,12 +41,12 @@
 
 .todayBtn {
   height: 39px;
-  padding: 0.5rem 1rem;
+  padding: $space-2 $space-4;
   border: none;
   cursor: pointer;
   background-color: $blue-primary;
   color: white;
-  border-radius: 6px;
+  border-radius: $radius-control;
   font-weight: 400;
 }
 

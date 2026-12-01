@@ -8,7 +8,7 @@
 }
 
 .modalContent {
-  padding: 2rem;
+  padding: $space-8;
   display: flex;
   flex-direction: column;
 }
@@ -23,12 +23,12 @@
 
 @media (max-width: 640px) {
   .modalContent {
-    padding: 2.5rem 1rem 1.25rem;
+    padding: 2.5rem $space-4 1.25rem;
   }
 
   .classesTable {
     &__buttons {
-      margin: 16px 0 0;
+      margin: $space-4 0 0;
       justify-content: flex-end;
     }
   }

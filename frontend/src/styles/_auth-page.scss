@@ -1,0 +1,66 @@
+@use "./variables.module.scss" as *;
+
+@mixin layout(
+  $card-width: 360px,
+  $card-padding: 70px 30px 30px,
+  $card-min-height: null,
+  $page-height: 100vh,
+  $page-min-height: null,
+  $page-padding: null
+) {
+  .outsideContainer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: $page-height;
+    min-height: $page-min-height;
+    padding: $page-padding;
+    background-color: $white-background;
+  }
+
+  .container {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    max-width: $card-width;
+    min-height: $card-min-height;
+    padding: $card-padding;
+    border: 1px solid $gray-background;
+    border-radius: $radius-md;
+    background-color: white;
+    box-shadow: 2px 4px 6px rgba(0, 0, 0, 0.3);
+  }
+
+  .logo {
+    position: absolute;
+    top: -1rem;
+    left: 1rem;
+  }
+
+  @media (max-width: $mobile-max) {
+    .outsideContainer {
+      align-items: flex-start;
+      height: auto;
+      min-height: 100dvh;
+      padding: clamp($space-8, 9dvh, 5rem) $space-6 $space-8;
+      background-color: white;
+    }
+
+    .container {
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    .logo {
+      position: static;
+      width: 120px;
+      height: auto;
+      margin-bottom: $space-6;
+    }
+  }
+}

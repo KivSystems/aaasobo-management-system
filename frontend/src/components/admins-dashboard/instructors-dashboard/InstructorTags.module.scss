@@ -1,22 +1,25 @@
+@use "@/styles/variables.module.scss" as ui;
+
 .container {
   display: grid;
   gap: 20px;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
 }
 
 .panel {
   border: 1px solid #d5d9e2;
-  border-radius: 12px;
+  border-radius: ui.$radius-lg;
   padding: 20px;
   background: #fff;
 }
 
 .search {
   width: 100%;
+  min-width: 0;
   border: 1px solid #c8cfdd;
-  border-radius: 8px;
-  padding: 10px 12px;
-  margin: 8px 0 12px;
+  border-radius: ui.$radius-md;
+  padding: 10px ui.$space-3;
+  margin: ui.$space-2 0 ui.$space-3;
 }
 
 .checkList {
@@ -28,7 +31,7 @@
   display: flex;
   gap: 10px;
   align-items: center;
-  padding: 8px 0;
+  padding: ui.$space-2 0;
   border-bottom: 1px solid #edf1f8;
 }
 
@@ -36,7 +39,7 @@
   background: #4d4caf;
   color: #fff;
   border: none;
-  border-radius: 8px;
+  border-radius: ui.$radius-md;
   padding: 10px 14px;
   cursor: pointer;
 }
@@ -51,15 +54,15 @@
 
 .addRow {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: ui.$space-2;
   align-items: center;
 }
 
 .catalogRow {
   display: grid;
   grid-template-columns: 1fr auto auto;
-  gap: 12px;
+  gap: ui.$space-3;
   align-items: center;
   padding: 10px 0;
   border-bottom: 1px solid #edf1f8;

@@ -1,3 +1,5 @@
+@use "@/styles/variables.module.scss" as ui;
+
 .children {
   &__header {
     display: flex;
@@ -9,7 +11,7 @@
     display: flex;
     justify-content: center;
     align-items: center;
-    border-radius: 180px;
+    border-radius: ui.$radius-pill;
     background-color: #c2c1c3;
     border: 5px solid #c2c1c3;
   }
@@ -19,8 +21,8 @@
     min-width: 250px;
     background-color: white;
 
-    padding: 1rem;
-    border-radius: 8px;
+    padding: ui.$space-4;
+    border-radius: ui.$radius-md;
     box-shadow:
       rgba(0, 0, 0, 0.16) 0px 3px 6px,
       rgba(0, 0, 0, 0.23) 0px 3px 6px;
@@ -32,11 +34,11 @@
   }
 
   &__nameTitle {
-    font-size: 14px;
+    font-size: ui.$font-sm;
     color: #3c4043;
   }
   &__name {
-    font-size: 20px;
+    font-size: ui.$font-xl;
     font-weight: 500;
   }
 
@@ -44,14 +46,14 @@
     margin-top: 10px;
     background-color: #f2f2f2;
     border-radius: 10px;
-    padding: 1rem;
+    padding: ui.$space-4;
   }
   &__birthdateTitle {
-    font-size: 14px;
+    font-size: ui.$font-sm;
     color: #3c4043;
   }
   &__birthdate {
-    font-size: 16px;
+    font-size: ui.$font-md;
     font-weight: 500;
   }
 
@@ -59,14 +61,14 @@
     margin-top: 10px;
     background-color: #f2f2f2;
     border-radius: 10px;
-    padding: 1rem;
+    padding: ui.$space-4;
   }
   &__personalInfoTitle {
-    font-size: 14px;
+    font-size: ui.$font-sm;
     color: #3c4043;
   }
   &__personalInfo {
-    font-size: 16px;
+    font-size: ui.$font-md;
     font-weight: 500;
   }
 }

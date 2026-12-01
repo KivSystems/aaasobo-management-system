@@ -1,6 +1,7 @@
 "use client";
 
 import { useLanguage } from "@/contexts/LanguageContext";
+import { renderTimeGridHeader } from "@/components/features/calendar/renderTimeGridHeader";
 import jaLocale from "@fullcalendar/core/locales/ja";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -156,6 +157,7 @@ const InstructorCalendarClient = ({
         validRange={validRange}
         locales={[jaLocale]}
         locale={language}
+        dayHeaderContent={renderTimeGridHeader}
         contentHeight="auto"
         dayMaxEvents={true}
         editable={false}

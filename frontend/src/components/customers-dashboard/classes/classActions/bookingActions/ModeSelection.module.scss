@@ -1,19 +1,19 @@
 @use "@/styles/variables.module.scss" as *;
 
 .modeSelection {
-  padding: 1rem;
+  padding: $space-4;
   text-align: center;
 }
 
 .title {
-  margin-bottom: 1.5rem;
+  margin-bottom: $space-6;
   font-size: 1.2rem;
   color: $text-dark;
 }
 
 .modeCards {
   display: grid;
-  gap: 1rem;
+  gap: $space-4;
   justify-content: center;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -21,7 +21,7 @@
 .modeCard {
   background: $background-light;
   border: 2px solid $border-light;
-  border-radius: 8px;
+  border-radius: $radius-md;
   padding: 1.25rem;
   min-width: 0;
   width: 100%;
@@ -55,7 +55,7 @@
 
 @media (max-width: 640px) {
   .modeSelection {
-    padding: 0.5rem;
+    padding: $space-2;
   }
 
   .modeCards {
@@ -63,7 +63,7 @@
   }
 
   .modeCard {
-    padding: 1rem;
+    padding: $space-4;
   }
 
   .modeCard .icon {
@@ -72,7 +72,7 @@
   }
 
   .modeCard h3 {
-    font-size: 1rem;
+    font-size: $font-md;
   }
 
   .modeCard p {

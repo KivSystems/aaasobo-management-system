@@ -2,32 +2,32 @@
 @use "./CalendarVariables.module.scss" as calendar;
 
 .dateInput {
-  padding-bottom: 1rem;
+  padding-bottom: $space-4;
 }
 
 .scheduleHeader {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  gap: 1rem;
+  gap: $space-4;
 }
 
 .label {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: $space-2;
   font-weight: 500;
   color: calendar.$text-primary;
 }
 
 .addButton {
-  padding: 0.5rem 1rem;
+  padding: $space-2 $space-4;
   background-color: $blue_primary;
   color: calendar.$calendar-white;
   border: none;
-  border-radius: 4px;
+  border-radius: $radius-sm;
   cursor: pointer;
-  font-size: 0.875rem;
+  font-size: $font-sm;
   font-weight: 500;
 
   &:hover {
@@ -36,11 +36,11 @@
 }
 
 .input {
-  margin-left: 0.5rem;
-  padding: 8px 12px;
+  margin-left: $space-2;
+  padding: $space-2 $space-3;
   border: 2px solid calendar.$border-gray;
-  border-radius: 6px;
-  font-size: 16px;
+  border-radius: $radius-control;
+  font-size: $font-md;
 
   &:focus {
     outline: none;
@@ -50,14 +50,14 @@
 }
 
 .form {
-  margin-top: 1rem;
+  margin-top: $space-4;
 }
 
 .scheduleInfo {
-  margin: 1rem 0;
-  padding: 1rem;
+  margin: $space-4 0;
+  padding: $space-4;
   background-color: calendar.$bg-light;
-  border-radius: 4px;
+  border-radius: $radius-sm;
   border: 1px solid calendar.$border-light;
 
   p {
@@ -67,11 +67,17 @@
 }
 
 .noSchedules {
-  margin: 2rem 0;
+  margin: $space-8 0;
   text-align: center;
 
   p {
     color: calendar.$text-secondary;
     font-style: italic;
+  }
+}
+
+@media (max-width: $mobile-max) {
+  .scheduleHeader {
+    flex-wrap: wrap;
   }
 }

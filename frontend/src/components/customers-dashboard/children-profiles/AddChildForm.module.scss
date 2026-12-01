@@ -1,36 +1,39 @@
+@use "@/styles/variables.module.scss" as ui;
+
 .addChildForm {
   width: 350px;
-  padding: 3.5rem 2rem 2rem 2rem;
+  max-width: 100%;
+  padding: 3.5rem ui.$space-8 ui.$space-8 ui.$space-8;
   height: 540px;
   display: flex;
   flex-direction: column;
 
   &__inputField {
-    font-size: 1rem;
+    font-size: ui.$font-md;
     height: 30px;
     font-family: var(--font-poppins), sans-serif;
     padding: 3px 6px;
     border: 1px solid #ccc;
-    border-radius: 6px;
+    border-radius: ui.$radius-control;
     width: 100%;
 
     &::placeholder {
-      font-size: 14px;
+      font-size: ui.$font-sm;
     }
   }
 
   &__birthdate {
-    margin-top: 1rem;
-    margin-bottom: 1rem;
+    margin-top: ui.$space-4;
+    margin-bottom: ui.$space-4;
   }
 
   &__label {
-    font-size: 14px;
+    font-size: ui.$font-sm;
     margin-bottom: 3px;
   }
 
   &__messageWrapper {
-    margin-bottom: 1rem;
+    margin-bottom: ui.$space-4;
   }
 
   &__button {
@@ -38,5 +41,12 @@
     display: flex;
     justify-content: center;
     align-items: center;
+  }
+}
+
+@media (max-width: ui.$mobile-max) {
+  .addChildForm {
+    height: auto;
+    padding: calc(ui.$tap-target + ui.$space-2) ui.$space-4 ui.$space-4;
   }
 }

@@ -1,18 +1,20 @@
+@use "@/styles/variables.module.scss" as ui;
+
 .rebookingConfirm {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 1.5rem 2rem;
+  padding: ui.$space-6 ui.$space-8;
   width: min(720px, 92vw);
   max-height: 80vh;
 
   &__container {
     width: min(350px, 100%);
     overflow: visible;
-    padding: 1rem;
-    border-radius: 16px;
+    padding: ui.$space-4;
+    border-radius: ui.$radius-panel;
     box-shadow:
       rgba(9, 30, 66, 0.25) 0px 4px 8px -2px,
       rgba(9, 30, 66, 0.08) 0px 0px 0px 1px;
@@ -30,16 +32,16 @@
 
   &__dateTime {
     display: flex;
-    gap: 12px;
+    gap: ui.$space-3;
     font-size: 1.1rem;
     font-weight: 500;
-    margin-top: 1.5rem;
-    margin-bottom: 1rem;
+    margin-top: ui.$space-6;
+    margin-bottom: ui.$space-4;
   }
 
   &__title {
     display: flex;
-    gap: 12px;
+    gap: ui.$space-3;
     font-size: 1.1rem;
     font-weight: 500;
   }
@@ -55,11 +57,11 @@
 
 @media (max-width: 640px) {
   .rebookingConfirm {
-    padding: 1.5rem 1rem;
-    gap: 1rem;
+    padding: ui.$space-6 ui.$space-4;
+    gap: ui.$space-4;
   }
 
   .rebookingConfirm__buttons {
-    gap: 0.75rem;
+    gap: ui.$space-3;
   }
 }

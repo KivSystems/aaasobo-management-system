@@ -8,6 +8,7 @@
     "api/app.ts",
     "src/seed/bootstrap.ts",
     "src/seed/dummy.ts",
+    "src/seed/preview.ts",
     "src/seed/generateBetaImportFromRawSchedule.ts",
     "src/seed/generateNormalizedImportFixture.ts",
     "src/seed/generateIncrementalImportFixture.ts",

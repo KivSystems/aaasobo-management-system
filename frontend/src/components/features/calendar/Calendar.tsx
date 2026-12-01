@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import styles from "./Calendar.module.scss";
+import { renderTimeGridHeader } from "./renderTimeGridHeader";
 import jaLocale from "@fullcalendar/core/locales/ja";
 import { useLanguage } from "@/contexts/LanguageContext";
 import FullCalendar from "@fullcalendar/react";
@@ -24,7 +26,8 @@ type CalendarProp = {
 function Calendar({ events, headerRight, ...options }: CalendarProp) {
   const { language } = useLanguage();
   return (
-    <div style={{ position: "relative" }}>
+    <div className={styles.calendar}>
+      {headerRight && <div className={styles.headerAction}>{headerRight}</div>}
       <FullCalendar
         plugins={[timeGridPlugin, momentTimezonePlugin, interactionPlugin]}
         initialView="timeGridWeek"
@@ -34,6 +37,7 @@ function Calendar({ events, headerRight, ...options }: CalendarProp) {
           right: "",
         }}
         locale={language === "ja" ? jaLocale : "en"}
+        dayHeaderContent={renderTimeGridHeader}
         events={events}
         slotMinTime="08:00:00"
         slotMaxTime="22:00:00"
@@ -41,19 +45,6 @@ function Calendar({ events, headerRight, ...options }: CalendarProp) {
         timeZone="Asia/Tokyo"
         {...options}
       />
-      {headerRight && (
-        <div
-          style={{
-            position: "absolute",
-            top: "0",
-            right: "0",
-            zIndex: 1,
-            padding: "10px",
-          }}
-        >
-          {headerRight}
-        </div>
-      )}
     </div>
   );
 }

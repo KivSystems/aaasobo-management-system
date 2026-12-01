@@ -12,10 +12,12 @@ const ClassDateTime = ({
   classStart,
   language,
   timeZone,
+  compact = false,
 }: {
   classStart: string;
   language?: LanguageType;
   timeZone?: string;
+  compact?: boolean;
 }) => {
   const classDateTime = new Date(classStart);
   const classDate = formatYearDate(
@@ -34,7 +36,11 @@ const ClassDateTime = ({
   const classEndTime = formatTimeWithAddedMinutes(classDateTime, 25, timeZone);
 
   return (
-    <div className={styles.dateTime}>
+    <div
+      className={
+        compact ? `${styles.dateTime} ${styles.compact}` : styles.dateTime
+      }
+    >
       <div className={styles.dateTime__iconContainer}>
         <CalendarDaysIcon className={styles.dateTime__icon} />
       </div>
