@@ -1,7 +1,7 @@
 @use "@/styles/variables.module.scss" as *;
 
 .instructorSelection {
-  padding: 2rem;
+  padding: $space-8;
   width: 100%;
   max-width: 100%;
   max-height: 80vh;
@@ -11,22 +11,22 @@
 
 .title {
   text-align: center;
-  margin-bottom: 2rem;
-  font-size: 1.5rem;
+  margin-bottom: $space-8;
+  font-size: $font-2xl;
   color: $text-dark;
 }
 
 .searchContainer {
-  margin-bottom: 2rem;
+  margin-bottom: $space-8;
   display: flex;
   justify-content: center;
 }
 
 .searchInput {
-  padding: 0.75rem;
+  padding: $space-3;
   border: 2px solid $border-light;
-  border-radius: 8px;
-  font-size: 1rem;
+  border-radius: $radius-md;
+  font-size: $font-md;
   width: 100%;
   max-width: 400px;
 
@@ -39,9 +39,9 @@
 .instructorGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
+  gap: $space-4;
   justify-items: stretch;
-  margin-bottom: 2rem;
+  margin-bottom: $space-8;
 }
 
 .loading {
@@ -58,7 +58,7 @@
   p {
     color: $red-alert;
     font-size: 1.1rem;
-    margin-bottom: 1rem;
+    margin-bottom: $space-4;
   }
 }
 
@@ -66,9 +66,9 @@
   background: $blue_primary;
   color: white;
   border: none;
-  padding: 0.75rem 1.5rem;
-  border-radius: 8px;
-  font-size: 1rem;
+  padding: $space-3 $space-6;
+  border-radius: $radius-md;
+  font-size: $font-md;
   cursor: pointer;
   transition: background-color 0.3s ease;
 
@@ -79,7 +79,7 @@
 
 .noResults {
   text-align: center;
-  padding: 2rem;
+  padding: $space-8;
   color: $text-medium;
   font-size: 1.1rem;
   grid-column: 1 / -1;
@@ -87,7 +87,7 @@
 
 @media (max-width: 640px) {
   .instructorSelection {
-    padding: 1.25rem 0.75rem;
+    padding: 1.25rem $space-3;
   }
 
   .instructorGrid {
@@ -98,13 +98,13 @@
 @media (min-width: 1024px) {
   .instructorGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1.5rem;
+    gap: $space-6;
   }
 }
 
 @media (max-width: 420px) {
   .instructorSelection {
-    padding: 1rem 0.5rem;
+    padding: $space-4 $space-2;
   }
 
   .instructorGrid {
@@ -118,7 +118,7 @@
   }
 
   .instructorGrid {
-    gap: 0.25rem;
+    gap: $space-1;
   }
 }
 
@@ -126,9 +126,9 @@
   background: $text-medium;
   color: white;
   border: none;
-  padding: 0.75rem 1.5rem;
-  border-radius: 8px;
-  font-size: 1rem;
+  padding: $space-3 $space-6;
+  border-radius: $radius-md;
+  font-size: $font-md;
   cursor: pointer;
   transition: background-color 0.3s ease;
 

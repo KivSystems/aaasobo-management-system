@@ -1,6 +1,6 @@
 import { useState } from "react";
 import styles from "./TabFunction.module.scss";
-import Link from "next/link";
+import Breadcrumb from "@/components/elements/breadcrumb/Breadcrumb";
 
 // Configure the Tab component
 const Tab: React.FC<{
@@ -43,17 +43,13 @@ const TabFunction: React.FC<{
   return (
     <>
       {hasBreadcrumb && (
-        <nav className={styles.breadcrumb}>
-          <ul className={styles.breadcrumb__list}>
-            <li className={styles.breadcrumb__item}>
-              <Link href={breadcrumb[1]} passHref>
-                {breadcrumb[0]}{" "}
-              </Link>
-            </li>
-            <li className={styles.breadcrumb__separator}>{" >> "}</li>
-            <li className={styles.breadcrumb__item}>{breadcrumb[2]}</li>
-          </ul>
-        </nav>
+        <Breadcrumb
+          className="tabs"
+          links={[
+            { href: breadcrumb[1], label: breadcrumb[0] },
+            { label: breadcrumb[2] },
+          ]}
+        />
       )}
       <div className={styles.tabWrapper}>
         <div className={styles.tabContainer}>

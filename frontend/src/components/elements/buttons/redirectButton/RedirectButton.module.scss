@@ -1,15 +1,18 @@
 @use "@/styles/variables.module.scss" as *;
 
 .btnComponent {
-  display: inline-block;
+  display: inline-flex;
   align-items: center;
-  border-radius: 0.375rem;
-  padding: 0.5rem 1rem;
-  font-size: 0.875rem;
+  justify-content: center;
+  border-radius: $radius-control;
+  padding: $button-padding;
+  font-size: $font-sm;
   font-weight: 500;
   color: #ffffff;
   text-decoration: none;
   height: fit-content;
+  line-height: $line-tight;
+  max-width: 100%;
 
   &:hover {
     cursor: pointer;
@@ -36,8 +39,9 @@
 }
 
 .icon {
-  height: 1.25rem;
-  margin-left: 0.5rem;
+  height: $icon-md;
+  flex-shrink: 0;
+  margin-left: $space-2;
 }
 
 .backBtn,
@@ -49,8 +53,8 @@
     transform 0.3s ease;
   border: 1px solid #6b7280;
   color: #6b7280;
-  padding: 0.5rem 1rem;
-  border-radius: 0.375rem;
+  padding: $button-padding;
+  border-radius: $radius-control;
 
   &:hover {
     background-color: #e5e7eb;
@@ -72,8 +76,8 @@
     transform 0.3s ease;
   border: 1px solid transparent;
   color: #ffffff;
-  padding: 0.5rem 1rem;
-  border-radius: 0.375rem;
+  padding: $button-padding;
+  border-radius: $radius-control;
 
   &:hover {
     background-color: #218838;
@@ -94,8 +98,8 @@
     transform 0.3s ease;
   border: 1px solid transparent;
   color: #ffffff;
-  padding: 0.5rem 1rem;
-  border-radius: 0.375rem;
+  padding: $button-padding;
+  border-radius: $radius-control;
 
   &:hover {
     background-color: $blue_primary_hover;
@@ -114,7 +118,7 @@
     transform 0.3s ease;
   border: 1px solid transparent;
   color: #333333;
-  padding: 0.5rem 0;
+  padding: $space-2 0;
   border-radius: 10px;
   width: 140px;
 
@@ -136,7 +140,7 @@
     transform 0.3s ease;
   border: 1px solid transparent;
   color: #333333;
-  padding: 0.5rem 0;
+  padding: $space-2 0;
   border-radius: 10px;
   width: 130px;
   height: 35px;
@@ -148,5 +152,11 @@
   &:focus-visible {
     outline: none;
     box-shadow: 0 0 0 3px rgba(38, 143, 255, 0.5);
+  }
+}
+
+@media (max-width: $mobile-max) {
+  .btnComponent {
+    min-height: $tap-target;
   }
 }

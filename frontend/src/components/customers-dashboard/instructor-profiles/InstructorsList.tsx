@@ -1,7 +1,7 @@
 "use client";
 
 import styles from "./InstructorsList.module.scss";
-import Link from "next/link";
+import Breadcrumb from "@/components/elements/breadcrumb/Breadcrumb";
 import { useMemo, useState } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import Modal from "@/components/elements/modal/Modal";
@@ -85,21 +85,21 @@ export default function InstructorsList({
   return (
     <>
       {breadcrumbLink && (
-        <nav className={styles.breadcrumb}>
-          <ul className={styles.breadcrumb__list}>
-            <li className={styles.breadcrumb__item}>
-              <Link href={breadcrumbLink}>
-                {language === "ja" ? "お客さまページ" : "Customer Page"}
-              </Link>
-            </li>
-            <li className={styles.breadcrumb__separator}>{" >> "}</li>
-            <li className={styles.breadcrumb__item}>
-              {language === "ja"
-                ? "インストラクタープロフィール"
-                : "Instructor Profiles"}
-            </li>
-          </ul>
-        </nav>
+        <Breadcrumb
+          className="instructorList"
+          links={[
+            {
+              href: breadcrumbLink,
+              label: { ja: "お客さまページ", en: "Customer Page" },
+            },
+            {
+              label: {
+                ja: "インストラクタープロフィール",
+                en: "Instructor Profiles",
+              },
+            },
+          ]}
+        />
       )}
 
       <InputField

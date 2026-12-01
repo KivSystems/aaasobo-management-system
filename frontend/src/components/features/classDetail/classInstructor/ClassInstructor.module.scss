@@ -61,7 +61,7 @@
   position: static;
 
   .instructor__name {
-    font-size: 18px;
+    font-size: $font-lg;
     font-weight: 500;
   }
 }
@@ -79,7 +79,13 @@
   }
 
   .instructor__name {
-    font-size: 18px;
+    font-size: $font-lg;
     font-weight: 500;
+  }
+}
+
+@media (max-width: $mobile-max) {
+  .classDetail .instructor__name {
+    font-size: $font-lg;
   }
 }

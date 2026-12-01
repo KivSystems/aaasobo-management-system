@@ -2,21 +2,21 @@
 
 .container {
   display: grid;
-  gap: 1rem;
+  gap: $space-4;
 }
 
 .pageHeader {
   display: flex;
   justify-content: flex-start;
   align-items: start;
-  gap: 1rem;
+  gap: $space-4;
 }
 
 .monthInput {
   min-width: 9rem;
   border: 1px solid #cbd5e1;
   border-radius: 0.6rem;
-  padding: 0.55rem 0.75rem;
+  padding: 0.55rem $space-3;
   font: inherit;
   background: #fff;
 }
@@ -28,28 +28,28 @@
 
 .periodGrid {
   display: grid;
-  gap: 1rem;
+  gap: $space-4;
 }
 
 .periodCard {
   min-width: 0;
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  border-radius: 0.75rem;
-  padding: 1rem;
+  border-radius: $radius-lg;
+  padding: $space-4;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
 .periodSummary {
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
+  gap: $space-4;
   align-items: start;
   margin-bottom: 0.85rem;
 
   h3 {
     margin: 0;
-    font-size: 1.125rem;
+    font-size: $font-lg;
     color: #0f172a;
   }
 
@@ -72,7 +72,7 @@
 .breakdownSection,
 .feePeriodsSection {
   h4 {
-    margin: 0 0 0.75rem;
+    margin: 0 0 $space-3;
     color: #0f172a;
   }
 }
@@ -86,7 +86,7 @@
   width: 100%;
   min-width: 48rem;
   border-collapse: collapse;
-  margin-bottom: 1rem;
+  margin-bottom: $space-4;
 
   th,
   td {
@@ -148,7 +148,7 @@
   box-sizing: border-box;
   display: grid;
   grid-template-columns: 16% 9% 13% 13% 33% 16%;
-  margin: 1rem 0 1.75rem;
+  margin: $space-4 0 1.75rem;
   padding: 0.9rem 0;
 
   h5 {
@@ -158,12 +158,12 @@
   }
 
   p {
-    margin: 0.25rem 0 0;
+    margin: $space-1 0 0;
   }
 
   strong {
     color: #0f172a;
-    font-size: 1rem;
+    font-size: $font-md;
     padding-inline: 0.7rem;
     white-space: nowrap;
   }
@@ -183,27 +183,27 @@
 
 .feePeriodsList {
   display: grid;
-  gap: 0.75rem;
+  gap: $space-3;
 }
 
 .feeCard {
   border: 1px solid #dbeafe;
-  border-radius: 0.75rem;
+  border-radius: $radius-lg;
   background: linear-gradient(180deg, #f8fbff 0%, #eff6ff 100%);
   padding: 0.9rem;
 }
 
 .feeCardHeader {
   display: grid;
-  gap: 0.25rem;
-  margin-bottom: 0.75rem;
+  gap: $space-1;
+  margin-bottom: $space-3;
   color: #1e3a8a;
 }
 
 .feeGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
+  gap: $space-3;
   margin: 0;
 
   dt {
@@ -219,7 +219,7 @@
 }
 
 .emptyMessage {
-  margin: 0 0 1rem;
+  margin: 0 0 $space-4;
   color: #475569;
 }
 
@@ -227,8 +227,8 @@
   border: 1px solid #fecaca;
   background: #fff1f2;
   color: #9f1239;
-  border-radius: 0.75rem;
-  padding: 1rem;
+  border-radius: $radius-lg;
+  padding: $space-4;
 
   strong {
     display: block;

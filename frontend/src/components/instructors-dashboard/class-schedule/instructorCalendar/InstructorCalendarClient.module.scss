@@ -3,7 +3,7 @@
 .calendarContainer {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: $space-3;
 
   :global(.fc) {
     width: 100%;
@@ -14,12 +14,12 @@
   display: none;
 }
 
-@media (max-width: 640px) {
+@media (max-width: $mobile-max) {
   .mobileToolbar {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: 1fr auto;
     align-items: center;
-    gap: 0.5rem;
+    gap: $space-2;
   }
 
   .navGroup,
@@ -39,38 +39,36 @@
   }
 
   .navButton {
-    height: 32px;
-    min-width: 32px;
-    border-radius: 8px;
+    min-height: $tap-target;
+    min-width: $tap-target;
+    border-radius: $radius-md;
     font-size: 1.05rem;
     font-weight: 600;
   }
 
   .todayButton {
-    height: 32px;
+    min-height: $tap-target;
     padding: 0 0.6rem;
-    border-radius: 8px;
-    font-size: 0.75rem;
+    border-radius: $radius-md;
+    font-size: $font-xs;
     font-weight: 600;
   }
 
   .viewSelect {
-    height: 32px;
-    border-radius: 8px;
+    min-height: $tap-target;
+    border-radius: $radius-md;
     border: 1px solid $blue_primary;
     background: #ffffff;
     color: $blue_primary;
-    font-size: 0.75rem;
+    font-size: $font-xs;
     padding: 0 0.45rem;
   }
 
   .mobileTitle {
-    font-size: 0.9rem;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    font-size: $font-sm;
     font-weight: 600;
-    text-align: center;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 }
 
@@ -78,7 +76,7 @@
   .calendarContainer {
     :global(.fc-header-toolbar) {
       flex-wrap: wrap;
-      gap: 0.5rem;
+      gap: $space-2;
     }
 
     :global(.fc-toolbar-chunk) {
@@ -94,7 +92,7 @@
     }
 
     :global(.fc-button) {
-      font-size: 0.75rem;
+      font-size: $font-xs;
       padding: 0.3rem 0.55rem;
     }
 
@@ -104,7 +102,7 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: $mobile-max) {
   .withMobileToolbar {
     :global(.fc-header-toolbar) {
       display: none;
@@ -113,7 +111,11 @@
 
   .calendarContainer {
     :global(.fc-col-header-cell-cushion) {
-      font-size: 0.7rem;
+      font-size: $font-xs;
+      line-height: $line-tight;
+      text-align: center;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
 
     :global(.fc-timegrid-axis-cushion),

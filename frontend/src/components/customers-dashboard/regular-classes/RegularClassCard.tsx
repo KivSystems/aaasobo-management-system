@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  PencilIcon,
-  AcademicCapIcon,
-  LinkIcon,
-} from "@heroicons/react/24/solid";
+import { AcademicCapIcon, LinkIcon } from "@heroicons/react/24/solid";
 import { formatTime, getEndTime, getWeekday } from "@/lib/utils/dateUtils";
 import styles from "./RegularClassCard.module.scss";
 import {
@@ -97,7 +93,7 @@ function RegularClassCard({
               className={styles.editButtonTopRight}
               aria-label={EDIT_CLASS_ARIA_LABEL[language]}
             >
-              <PencilIcon className={styles.editIcon} />
+              {language === "ja" ? "編集" : "Edit"}
             </button>
           )}
       </div>

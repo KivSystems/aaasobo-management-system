@@ -1,9 +1,11 @@
+@use "@/styles/variables.module.scss" as ui;
+
 .verificationForm {
   min-height: 12rem;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 1rem;
+  gap: ui.$space-4;
 
   &__title {
     text-align: center;

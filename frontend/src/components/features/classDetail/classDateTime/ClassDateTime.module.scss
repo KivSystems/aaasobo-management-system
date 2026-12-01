@@ -1,6 +1,8 @@
+@use "@/styles/variables.module.scss" as ui;
+
 .dateTime {
   display: flex;
-  margin-top: 1rem;
+  margin-top: ui.$space-4;
 
   &__iconContainer {
     display: flex;
@@ -30,7 +32,7 @@
   }
 
   &__month {
-    font-size: 20px;
+    font-size: ui.$font-xl;
     font-weight: 600;
   }
 
@@ -42,12 +44,12 @@
   }
 
   &__dayOfWeek {
-    font-size: 20px;
+    font-size: ui.$font-xl;
     font-weight: 400;
   }
 
   &__classTime {
-    font-size: 18px;
+    font-size: ui.$font-lg;
   }
 }
 
@@ -64,6 +66,35 @@
   }
 
   &__classTimeJa {
-    font-size: 20px;
+    font-size: ui.$font-xl;
+  }
+}
+
+@media (max-width: ui.$mobile-max) {
+  .compact {
+    .dateTime__day,
+    .dateTime__dateJa,
+    .dateTime__classTimeJa {
+      font-size: ui.$font-lg;
+    }
+
+    .dateTime__month,
+    .dateTime__dayOfWeek {
+      font-size: ui.$font-md;
+    }
+
+    .dateTime__icon {
+      height: ui.$icon-lg;
+      margin-right: ui.$space-4;
+    }
+
+    .dateTime__details {
+      align-items: center;
+      gap: ui.$space-4;
+    }
+
+    .dateTime__time {
+      padding: 0;
+    }
   }
 }

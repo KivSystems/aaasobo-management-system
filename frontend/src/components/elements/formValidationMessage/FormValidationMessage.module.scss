@@ -3,10 +3,10 @@
 .message {
   width: 100%;
   display: flex;
-  gap: 0.5rem;
+  gap: $space-2;
   align-items: center;
-  border-radius: 8px;
-  padding: 8px 12px 8px 10px;
+  border-radius: $radius-md;
+  padding: $space-2 $space-3 $space-2 10px;
   &--error {
     background-color: #fdecea;
   }

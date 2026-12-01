@@ -1,3 +1,5 @@
+@use "@/styles/variables.module.scss" as ui;
+
 /* Non-scrollable wrapper for positioning the arrows */
 .horizontalScroller {
   position: relative;
@@ -10,7 +12,7 @@
   &__arrowRight {
     width: 45px;
     height: 45px;
-    padding: 8px;
+    padding: ui.$space-2;
     stroke-width: 2px;
     color: rgba(255, 255, 255, 0.7);
 
@@ -42,7 +44,7 @@
   &__content {
     height: 100%;
     width: 100%;
-    padding-bottom: 1rem;
+    padding-bottom: ui.$space-4;
     overflow-x: auto;
     scroll-behavior: smooth;
   }

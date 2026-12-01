@@ -29,27 +29,32 @@ const Modal: React.FC<ModalProps> = ({
     }
   };
 
-  const handleCloseClick = () => {
-    if (onClose) {
-      onClose();
-    }
-  };
+  const modalStyle = {
+    "--modal-padding": padding,
+    "--modal-height": maxHeight,
+  } as React.CSSProperties;
 
   return (
     <div
       className={`${styles.modalOverlay} ${className ? styles[className] : ""} `}
-      style={padding ? { padding } : {}}
+      style={modalStyle}
       onClick={handleOverlayClick}
     >
       <div
         className={styles.modalContent}
-        style={maxHeight ? { maxHeight } : {}}
+        role="dialog"
+        aria-modal="true"
         onClick={(e) => e.stopPropagation()}
       >
         {onClose && (
-          <div className={styles.closeButton} onClick={handleCloseClick}>
-            <XMarkIcon strokeWidth={2.5} />
-          </div>
+          <button
+            type="button"
+            aria-label="Close"
+            className={styles.closeButton}
+            onClick={onClose}
+          >
+            <XMarkIcon strokeWidth={2.5} aria-hidden="true" />
+          </button>
         )}
         <div className={styles.modalBody}>{children}</div>
       </div>

@@ -1,4 +1,6 @@
+@use "@/styles/variables.module.scss" as ui;
+
 .title {
-  font-size: 1.25rem;
-  margin-bottom: 0.5rem;
+  font-size: ui.$font-xl;
+  margin-bottom: ui.$space-2;
 }

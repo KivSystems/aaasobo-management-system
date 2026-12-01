@@ -9,10 +9,10 @@
   border-radius: 20px;
   width: 80px;
   height: 35px;
-  padding: 5px 12px;
+  padding: 5px $space-3;
   position: relative;
 
-  margin: 1rem auto;
+  margin: $space-4 auto;
 
   .switch {
     width: 30px;
@@ -31,7 +31,7 @@
   .language {
     z-index: 1000;
     color: white;
-    font-size: 14px;
+    font-size: $font-sm;
     font-weight: 200;
     transition: all 0.3s ease;
 

@@ -2,8 +2,8 @@
 
 .classItem {
   background-color: #ffffff;
-  padding: 0.5rem 1rem;
-  border-radius: 6px;
+  padding: $space-2 $space-4;
+  border-radius: $radius-control;
   box-shadow:
     rgba(0, 0, 0, 0.16) 0px 3px 6px,
     rgba(0, 0, 0, 0.23) 0px 3px 6px;
@@ -74,7 +74,7 @@
     min-width: 70px;
 
     span:last-of-type {
-      font-size: 14px;
+      font-size: $font-sm;
       color: #3c4043;
     }
   }
@@ -84,5 +84,13 @@
     display: flex;
     justify-content: center;
     gap: 20px;
+  }
+}
+
+@media (max-width: $mobile-max) {
+  .classItem__head,
+  .classItem__buttons {
+    flex-wrap: wrap;
+    gap: $space-2;
   }
 }

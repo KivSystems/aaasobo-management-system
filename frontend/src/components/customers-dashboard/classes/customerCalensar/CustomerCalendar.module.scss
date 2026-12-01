@@ -1,7 +1,13 @@
+@use "@/styles/variables.module.scss" as ui;
+
 .calendarShell {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: ui.$space-3;
+
+  :global(.fc .fc-toolbar.fc-header-toolbar) {
+    margin-bottom: ui.$space-3;
+  }
 
   :global(.fc) {
     width: 100%;
@@ -12,7 +18,7 @@
   .calendarShell {
     :global(.fc-header-toolbar) {
       flex-wrap: wrap;
-      gap: 0.5rem;
+      gap: ui.$space-2;
     }
 
     :global(.fc-toolbar-chunk) {
@@ -28,7 +34,7 @@
     }
 
     :global(.fc-button) {
-      font-size: 0.75rem;
+      font-size: ui.$font-xs;
       padding: 0.3rem 0.55rem;
     }
 
@@ -45,15 +51,16 @@
     }
 
     :global(.fc-button) {
-      padding: 0.25rem 0.45rem;
+      padding: ui.$space-1 0.45rem;
     }
 
     :global(.fc-col-header-cell-cushion) {
-      font-size: 0.7rem;
+      font-size: ui.$font-xs;
     }
 
     :global(.fc-daygrid-day-number) {
-      font-size: 0.75rem;
+      font-size: 0.8125rem;
+      line-height: ui.$line-tight;
     }
   }
 }

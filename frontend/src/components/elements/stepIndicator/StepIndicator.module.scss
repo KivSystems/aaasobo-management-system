@@ -7,7 +7,7 @@
 }
 
 .stepOne {
-  margin-bottom: 2rem;
+  margin-bottom: $space-8;
 }
 
 .stepContainer {
@@ -53,5 +53,5 @@
   height: 0.2rem;
   background-color: $gray-background;
   flex-grow: 1;
-  border-radius: 9999px;
+  border-radius: $radius-pill;
 }

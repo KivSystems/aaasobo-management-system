@@ -3,10 +3,10 @@
 .label {
   display: flex;
   align-items: center;
-  font-size: 1rem;
+  font-size: $font-md;
 
   input {
-    margin-right: 0.25rem;
+    margin-right: $space-1;
   }
 }
 

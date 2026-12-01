@@ -17,8 +17,8 @@
 
     h3 {
       font-weight: 500;
-      margin-left: 0.5rem;
-      font-size: 1rem;
+      margin-left: $space-2;
+      font-size: $font-md;
     }
   }
 
@@ -55,7 +55,7 @@
 
 .rebookableClassList {
   flex-grow: 1;
-  margin-bottom: 1rem;
+  margin-bottom: $space-4;
   .table {
     &__head {
       grid-template-columns: 1.3fr 0.4fr 0.35fr;

@@ -42,21 +42,21 @@ function ClassDetails({
       if (userSessionType === "admin" && adminId) {
         breadcrumbHref = "/admins/calendar";
         label1 = "クラスカレンダー";
-        label2 = `クラス詳細ページ (インストラクター: ${classDetails.instructorName})`;
+        label2 = `クラス詳細ページ (${classDetails.instructorName})`;
       }
       break;
     case "class-list": // Admin dashboard class list page
       if (userSessionType === "admin" && adminId) {
         breadcrumbHref = "/admins/class-list";
         label1 = "クラスリスト";
-        label2 = `クラス詳細ページ (インストラクター: ${classDetails.instructorName})`;
+        label2 = `クラス詳細ページ (${classDetails.instructorName})`;
       }
       break;
     case "instructor-list": // Admin dashboard instructor list page
       if (userSessionType === "admin" && adminId) {
         breadcrumbHref = "/admins/instructor-list";
         label1 = "インストラクターリスト";
-        label2 = `クラス詳細ページ (インストラクター: ${classDetails.instructorName})`;
+        label2 = `クラス詳細ページ (${classDetails.instructorName})`;
         // Set the active tab to the instructor calendar tab.
         localStorage.setItem("activeInstructorTab", "0");
       }

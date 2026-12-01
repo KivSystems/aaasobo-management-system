@@ -8,7 +8,7 @@
   min-height: 65px;
   grid-template-columns: 0.25fr 1.25fr 0.4fr 1fr 1fr;
   background-color: #fafbfe;
-  border-radius: 0.5rem;
+  border-radius: $radius-md;
 
   &:hover {
     background-color: #f0f1fb;
@@ -35,7 +35,7 @@
 }
 
 .item {
-  margin-left: 0.5rem;
+  margin-left: $space-2;
 
   &--date {
     display: flex;
@@ -65,7 +65,7 @@
 }
 
 .instructorIcon {
-  border-radius: 180px;
+  border-radius: $radius-pill;
   border: 2px solid $gray-background-hover;
 }
 
@@ -73,8 +73,8 @@
   .upcomingClass {
     display: flex;
     align-items: flex-start;
-    gap: 0.5rem;
-    padding: 0.75rem 0.6rem;
+    gap: $space-2;
+    padding: $space-3 0.6rem;
     border: 1px solid #e6e9f5;
     min-height: unset;
   }
@@ -101,7 +101,7 @@
   }
 
   .item--instructor {
-    gap: 8px;
+    gap: $space-2;
   }
 
   .instructorIcon {

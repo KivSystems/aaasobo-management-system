@@ -86,12 +86,14 @@ const ClassDetail = ({
       />
 
       <ClassInstructor
+        className="classDetail"
         classStatus={isFreeTrial ? "freeTrial" : classDetail.classStatus}
         instructorIcon={classDetail.instructorIcon}
         instructorNickname={classDetail.instructorNickname}
       />
 
       <ClassDateTime
+        compact
         classStart={classDetail.start}
         language={language}
         timeZone={customerTimeZone || undefined}

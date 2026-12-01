@@ -1,7 +1,7 @@
 @use "@/styles/variables.module.scss" as *;
 
 .infoBanner {
-  margin-top: 1rem;
+  margin-top: $space-4;
   display: flex;
   align-items: center;
   gap: 10px;
