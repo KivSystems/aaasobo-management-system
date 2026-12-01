@@ -227,8 +227,8 @@ test.describe("critical class/date workflows", () => {
       noClassColor,
     );
 
-    await page.getByRole("button", { name: "Next month" }).click();
     await page.getByRole("button", { name: "Previous month" }).click();
+    await page.getByRole("button", { name: "Next month" }).click();
     await expect(firstSundayThirdMonthCell).toHaveCSS(
       "background-color",
       noClassColor,
