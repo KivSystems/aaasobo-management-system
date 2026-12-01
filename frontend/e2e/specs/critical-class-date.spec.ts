@@ -218,6 +218,7 @@ test.describe("critical class/date workflows", () => {
     await expect(lastSundayCell).toHaveCSS("background-color", noClassColor);
 
     await page.getByRole("button", { name: "Next month" }).click();
+    await page.getByRole("button", { name: "Next month" }).click();
     const firstSundayThirdMonthCell = page.locator(
       `td.fc-daygrid-day[data-date="${firstSundayThirdMonth}"]`,
     );
@@ -227,6 +228,7 @@ test.describe("critical class/date workflows", () => {
     );
 
     await page.getByRole("button", { name: "Next month" }).click();
+    await page.getByRole("button", { name: "Previous month" }).click();
     await expect(firstSundayThirdMonthCell).toHaveCSS(
       "background-color",
       noClassColor,
