@@ -22,7 +22,10 @@ export default async function globalSetup(config: FullConfig) {
   await page.getByRole("button", { name: "ログイン" }).click();
   await expect(page).toHaveURL(/\/admins\/(?!login)/, { timeout: 60_000 });
   await page.goto("/admins/data-import");
-  await page.locator("#normalized-zip-file").setInputFiles(fixtureZip);
+  await page
+    .locator("#normalized-zip-file:visible")
+    .first()
+    .setInputFiles(fixtureZip);
   await page.getByRole("button", { name: "取り込みを実行" }).click();
   await page.getByRole("button", { name: "取り込みを実行" }).last().click();
   try {
