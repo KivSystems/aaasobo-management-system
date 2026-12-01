@@ -2,6 +2,7 @@
 
 import React from "react";
 import styles from "./Calendar.module.scss";
+import { renderTimeGridHeader } from "./renderTimeGridHeader";
 import jaLocale from "@fullcalendar/core/locales/ja";
 import { useLanguage } from "@/contexts/LanguageContext";
 import FullCalendar from "@fullcalendar/react";
@@ -36,6 +37,7 @@ function Calendar({ events, headerRight, ...options }: CalendarProp) {
           right: "",
         }}
         locale={language === "ja" ? jaLocale : "en"}
+        dayHeaderContent={renderTimeGridHeader}
         events={events}
         slotMinTime="08:00:00"
         slotMaxTime="22:00:00"

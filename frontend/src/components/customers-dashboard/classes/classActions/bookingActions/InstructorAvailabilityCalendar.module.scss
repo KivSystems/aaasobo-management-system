@@ -1,13 +1,12 @@
 @use "@/styles/variables.module.scss" as *;
 
 .container {
-  padding: $space-4;
   background: white;
   border-radius: $radius-control;
 }
 
 .calendarHeader {
-  margin-bottom: $space-4;
+  margin-bottom: $space-2;
   text-align: center;
 
   h3 {
@@ -30,10 +29,6 @@
 }
 
 @media (max-width: 640px) {
-  .container {
-    padding: $space-3;
-  }
-
   .calendarHeader {
     h3 {
       font-size: $font-md;

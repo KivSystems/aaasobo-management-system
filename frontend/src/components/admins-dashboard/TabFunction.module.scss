@@ -9,37 +9,6 @@ $inactive-background-color: #f9fafb;
 $button-font-weight-active: bold;
 $button-font-weight-inactive: bold;
 
-.breadcrumb {
-  margin: -1rem $space-4 $space-2 $space-4;
-  font-size: $font-lg;
-  font-weight: 500;
-
-  &__list {
-    display: flex;
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-
-  &__item {
-    margin-right: $space-2;
-
-    a {
-      text-decoration: none;
-      color: $blue-primary;
-
-      &:hover {
-        text-decoration: underline;
-      }
-    }
-  }
-
-  &__separator {
-    margin-right: $space-2;
-    color: #555;
-  }
-}
-
 .tabContainer {
   display: flex;
   flex-wrap: wrap;
@@ -82,12 +51,6 @@ $button-font-weight-inactive: bold;
 }
 
 @media (max-width: $mobile-max) {
-  .breadcrumb {
-    margin: 0 0 $space-2;
-    font-size: $font-sm;
-    overflow-wrap: anywhere;
-  }
-
   .tabContainer,
   .tabContent {
     margin-inline: 0;

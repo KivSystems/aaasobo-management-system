@@ -46,3 +46,49 @@
     }
   }
 }
+
+.tabs {
+  margin: -1rem $space-4 $space-2 $space-4;
+}
+
+.instructorList {
+  margin: -1rem $space-4 $space-4 0;
+  font-size: $font-xl;
+}
+
+.mobile {
+  display: none;
+}
+
+@media (max-width: $mobile-max) {
+  .breadcrumb {
+    display: none;
+  }
+
+  .mobile {
+    display: block;
+    margin-bottom: $space-4;
+  }
+
+  .mobileParent {
+    display: inline-flex;
+    align-items: center;
+    gap: $space-1;
+    min-height: $tap-target;
+    font-size: $font-sm;
+    color: $blue-primary;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+
+  .mobileParentLabel {
+    text-decoration: underline;
+    text-underline-offset: $space-1;
+  }
+
+  .mobileTitle {
+    font-size: $font-xl;
+    line-height: $line-tight;
+    overflow-wrap: anywhere;
+  }
+}

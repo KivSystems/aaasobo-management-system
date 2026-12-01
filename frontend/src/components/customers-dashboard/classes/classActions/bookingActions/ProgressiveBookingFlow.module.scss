@@ -221,3 +221,13 @@
     flex-wrap: wrap;
   }
 }
+
+.dateSectionContent {
+  padding: $space-3;
+}
+
+@media (max-width: $mobile-max) {
+  .dateSectionContent {
+    padding: $space-2;
+  }
+}

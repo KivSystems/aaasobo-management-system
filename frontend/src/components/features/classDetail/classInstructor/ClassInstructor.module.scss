@@ -83,3 +83,9 @@
     font-weight: 500;
   }
 }
+
+@media (max-width: $mobile-max) {
+  .classDetail .instructor__name {
+    font-size: $font-lg;
+  }
+}

@@ -69,3 +69,32 @@
     font-size: ui.$font-xl;
   }
 }
+
+@media (max-width: ui.$mobile-max) {
+  .compact {
+    .dateTime__day,
+    .dateTime__dateJa,
+    .dateTime__classTimeJa {
+      font-size: ui.$font-lg;
+    }
+
+    .dateTime__month,
+    .dateTime__dayOfWeek {
+      font-size: ui.$font-md;
+    }
+
+    .dateTime__icon {
+      height: ui.$icon-lg;
+      margin-right: ui.$space-4;
+    }
+
+    .dateTime__details {
+      align-items: center;
+      gap: ui.$space-4;
+    }
+
+    .dateTime__time {
+      padding: 0;
+    }
+  }
+}

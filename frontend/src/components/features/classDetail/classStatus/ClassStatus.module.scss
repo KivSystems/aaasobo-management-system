@@ -60,3 +60,14 @@
     font-weight: 500;
   }
 }
+
+@media (max-width: $mobile-max) {
+  .classDetail .classStatus__label {
+    font-size: $font-md;
+    line-height: $line-tight;
+
+    span {
+      font-size: $font-sm;
+    }
+  }
+}

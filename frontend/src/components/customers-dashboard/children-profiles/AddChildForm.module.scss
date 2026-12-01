@@ -2,6 +2,7 @@
 
 .addChildForm {
   width: 350px;
+  max-width: 100%;
   padding: 3.5rem ui.$space-8 ui.$space-8 ui.$space-8;
   height: 540px;
   display: flex;
@@ -40,5 +41,12 @@
     display: flex;
     justify-content: center;
     align-items: center;
+  }
+}
+
+@media (max-width: ui.$mobile-max) {
+  .addChildForm {
+    height: auto;
+    padding: calc(ui.$tap-target + ui.$space-2) ui.$space-4 ui.$space-4;
   }
 }

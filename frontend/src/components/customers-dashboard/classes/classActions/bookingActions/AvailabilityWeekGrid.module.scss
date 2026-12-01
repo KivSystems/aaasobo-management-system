@@ -9,7 +9,7 @@
   grid-template-columns: auto 1fr;
   align-items: center;
   gap: $space-4;
-  margin-bottom: 0.9rem;
+  margin-bottom: $space-2;
 }
 
 .navigationControls {
@@ -55,7 +55,8 @@
 
 .weekRange {
   color: $text-dark;
-  font-size: $font-xl;
+  font-size: $font-md;
+  line-height: $line-tight;
   font-weight: 600;
   text-align: center;
 }
@@ -183,11 +184,11 @@
   .toolbar {
     grid-template-columns: 1fr;
     justify-items: center;
-    gap: $space-3;
+    gap: $space-2;
   }
 
   .weekRange {
-    font-size: 1.1rem;
+    font-size: $font-sm;
   }
 
   .calendarGrid {

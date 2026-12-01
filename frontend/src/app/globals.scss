@@ -32,6 +32,28 @@ body {
   font-weight: 400;
 }
 
+.calendar-day-heading-narrow {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  .fc-col-header-cell-cushion:has(.calendar-day-heading-narrow) {
+    padding-inline: 1px;
+  }
+
+  .calendar-day-heading-wide {
+    display: none;
+  }
+
+  .calendar-day-heading-narrow {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    white-space: nowrap;
+    line-height: $line-tight;
+  }
+}
+
 .fc-day-today .fc-daygrid-day-number {
   background-color: $blue-primary !important;
   border-radius: $radius-pill;

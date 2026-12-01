@@ -1,36 +1,5 @@
 @use "@/styles/variables.module.scss" as *;
 
-.breadcrumb {
-  margin: -1rem $space-4 $space-4 0;
-  font-size: $font-xl;
-  font-weight: 500;
-
-  &__list {
-    display: flex;
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-
-  &__item {
-    margin-right: $space-2;
-
-    a {
-      text-decoration: none;
-      color: $blue-primary;
-
-      &:hover {
-        text-decoration: underline;
-      }
-    }
-  }
-
-  &__separator {
-    margin-right: $space-2;
-    color: #555;
-  }
-}
-
 .instructors {
   &__list {
     display: flex;
