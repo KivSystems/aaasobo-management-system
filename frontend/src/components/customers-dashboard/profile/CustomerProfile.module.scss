@@ -131,6 +131,10 @@
 }
 
 @media (max-width: $mobile-max) {
+  .profileCard {
+    padding-inline: $space-4;
+  }
+
   .customerName {
     gap: $space-3;
   }
@@ -138,5 +142,15 @@
   .customerName__name,
   .email__name {
     font-size: $font-md;
+  }
+
+  .buttons {
+    flex-wrap: wrap;
+    gap: $space-3;
+
+    :global(.editCustomer),
+    :global(.deactivateCustomer) {
+      width: min(100%, 130px);
+    }
   }
 }
