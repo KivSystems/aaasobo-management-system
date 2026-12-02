@@ -37,7 +37,7 @@ export function getLinks(
     {
       name:
         language === "ja"
-          ? "インストラクター　　　プロフィール" // Full-width characters are needed for alignment
+          ? "インストラクター\nプロフィール"
           : "Instructor Profiles",
       href: "/customers/instructor-profiles",
       icon: UsersIcon,
@@ -92,7 +92,7 @@ export function getLinks(
       icon: UserIcon,
     },
     {
-      name: "インストラクター　　　プロフィール",
+      name: "インストラクター\nプロフィール",
       href: "/admins/instructor-profiles",
       icon: UsersIcon,
     },

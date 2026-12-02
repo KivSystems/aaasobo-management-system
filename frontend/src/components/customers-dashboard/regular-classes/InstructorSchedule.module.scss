@@ -130,7 +130,7 @@
   }
 
   .daySlots {
-    grid-template-columns: repeat(auto-fit, minmax(3.5rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(3.5rem, 1fr));
   }
 
   .timeSlot {
