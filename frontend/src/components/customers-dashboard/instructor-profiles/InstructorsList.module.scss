@@ -55,3 +55,12 @@
   margin-bottom: 10px;
   color: #33394a;
 }
+
+@media (max-width: $mobile-max) {
+  .instructors__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: $space-3;
+    overflow: visible;
+  }
+}
