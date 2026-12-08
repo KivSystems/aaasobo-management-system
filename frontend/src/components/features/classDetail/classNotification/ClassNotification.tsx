@@ -49,7 +49,7 @@ const ClassNotification = ({
       case isBeforePreviousDayDeadline:
         return language === "ja" ? (
           <p>
-            キャンセルが前日まで（日本時間基準）に行われた場合、{" "}
+            キャンセルが前日23:59まで（日本時間基準）に行われた場合、{" "}
             <span>
               {formatYearDateTime(new Date(rebookableUntil), "ja-JP", timeZone)}
             </span>
@@ -57,8 +57,8 @@ const ClassNotification = ({
           </p>
         ) : (
           <p>
-            If the cancellation is made by the day before (based on Japan time),
-            you can rebook up to the class on{" "}
+            If you cancel by 11:59 p.m. Japan time on the day before class, you
+            can rebook up to the class on{" "}
             <span>
               {formatYearDateTime(new Date(rebookableUntil), "en-US", timeZone)}
             </span>
