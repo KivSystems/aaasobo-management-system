@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>クラス変更の一括反映 | AaasoBo! Admin</title>
+    <style>
+      body {
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="class-change-admin" lang="ja">
+      <aside class="change-sidebar">
+        <div class="change-brand">AaasoBo! <span>Admin</span></div>
+        <button
+          type="button"
+          class="change-nav-toggle"
+          aria-controls="change-admin-nav"
+          aria-expanded="false"
+        >
+          メニュー
+        </button>
+        <nav id="change-admin-nav" aria-label="管理メニュー">
+          <span>ダッシュボード</span>
+          <span>カスタマーリスト</span>
+          <span>クラスカレンダー</span>
+          <span>クラスリスト</span>
+          <span>クラス変更履歴</span>
+          <span>インストラクター<br />リスト</span>
+          <span>管理者リスト</span>
+          <span>インストラクター<br />プロフィール</span>
+          <span>アーソボカレンダー</span>
+          <span>プランリスト</span>
+          <span>イベントリスト</span>
+          <strong aria-current="page">クラス変更の一括反映</strong>
+          <span>データインポート</span>
+        </nav>
+      </aside>
+      <main class="change-content">
+        <header>
+          <div class="change-breadcrumb">
+            クラスリスト <span aria-hidden="true">/</span> 一括反映
+          </div>
+          <h1>クラス変更の一括反映</h1>
+        </header>
+        <section class="change-panel" aria-label="変更一覧">
+          <div class="change-panel-title">
+            <h2>変更一覧</h2>
+            <span>日時は日本時間（JST）</span>
+          </div>
+          <div class="change-table-wrap">
+            <table class="change-table" aria-label="クラス変更">
+              <thead>
+                <tr>
+                  <th scope="col">操作</th>
+                  <th scope="col">お客さま</th>
+                  <th scope="col">対象クラス</th>
+                  <th scope="col" aria-label="行の削除"></th>
+                </tr>
+              </thead>
+              <tbody data-change-rows></tbody>
+            </table>
+          </div>
+          <footer class="change-actions">
+            <button type="button" class="change-secondary" data-add>
+              ＋ 行を追加
+            </button>
+            <button type="button" class="change-primary" data-review>
+              変更を確認
+            </button>
+          </footer>
+        </section>
+        <p class="change-result" data-result role="status" hidden></p>
+      </main>
+      <dialog class="change-dialog" aria-labelledby="change-review-title">
+        <div class="change-dialog-top">
+          <div>
+            <h2 id="change-review-title">反映内容を確認</h2>
+            <p data-review-summary></p>
+          </div>
+          <button
+            type="button"
+            class="change-remove"
+            aria-label="確認を閉じる"
+            data-close
+          >
+            ×
+          </button>
+        </div>
+        <ul data-review-items></ul>
+        <div class="change-actions">
+          <button type="button" class="change-secondary" data-close>
+            入力に戻る
+          </button>
+          <button type="button" class="change-primary" data-apply>
+            反映する
+          </button>
+        </div>
+      </dialog>
+    </div>
+    <style>
+      #class-change-admin {
+        color-scheme: light dark;
+        --shell: light-dark(#f5f6fa, #1b1e29);
+        --paper: light-dark(#fff, #242838);
+        --ink: light-dark(#22253b, #eef0fa);
+        --sub: light-dark(#565d73, #b7bfd6);
+        --line: light-dark(#dfe3ee, #474e66);
+        --list-surface: light-dark(#fbf8f7, #2d3246);
+        --list-heading: light-dark(#414298, #45428e);
+        --brand: light-dark(#424198, #302d70);
+        --action: light-dark(#424198, #7774db);
+        --action-ink: light-dark(#fff, #131328);
+        --alert: light-dark(#8e2838, #ffadb9);
+        font-family: system-ui, "Noto Sans CJK JP", sans-serif;
+        color: var(--ink);
+        background: var(--shell);
+        display: grid;
+        grid-template-columns: 176px minmax(0, 1fr);
+        min-height: 620px;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      #class-change-admin *,
+      #class-change-admin *::before,
+      #class-change-admin *::after {
+        box-sizing: border-box;
+      }
+      #class-change-admin [hidden] {
+        display: none !important;
+      }
+      #class-change-admin h1,
+      #class-change-admin h2,
+      #class-change-admin p,
+      #class-change-admin ul {
+        margin: 0;
+      }
+      #class-change-admin .change-sidebar {
+        padding: 24px 10px;
+        background: var(--brand);
+        color: #fff;
+      }
+      #class-change-admin .change-brand {
+        padding: 0 10px;
+        font-size: 23px;
+        font-weight: 760;
+        letter-spacing: -0.04em;
+        line-height: 1.18;
+      }
+      #class-change-admin .change-brand span {
+        display: block;
+        font-size: 12px;
+        font-weight: 550;
+        letter-spacing: 0.04em;
+        margin-top: 4px;
+        opacity: 0.87;
+      }
+      #class-change-admin nav {
+        display: grid;
+        gap: 4px;
+        margin-top: 36px;
+      }
+      #class-change-admin nav > * {
+        padding: 10px 9px;
+        border-radius: 6px;
+        font-size: 12px;
+      }
+      #class-change-admin nav strong {
+        background: #ffffff24;
+      }
+      #class-change-admin .change-content {
+        padding: 24px clamp(16px, 3vw, 42px) 34px;
+        min-width: 0;
+      }
+      #class-change-admin .change-breadcrumb {
+        font-size: 12px;
+        color: var(--sub);
+        margin-bottom: 13px;
+      }
+      #class-change-admin .change-breadcrumb span {
+        padding: 0 8px;
+      }
+      #class-change-admin h1 {
+        font-size: clamp(23px, 3vw, 30px);
+        letter-spacing: -0.035em;
+      }
+      #class-change-admin .change-dialog-top p {
+        margin-top: 5px;
+        color: var(--sub);
+      }
+      #class-change-admin .change-panel {
+        margin-top: 22px;
+        padding: 16px;
+        border-radius: 8px;
+        background: var(--list-surface);
+      }
+      #class-change-admin .change-panel-title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 5px 14px;
+        margin-bottom: 16px;
+      }
+      #class-change-admin h2 {
+        font-size: 16px;
+      }
+      #class-change-admin .change-panel-title span {
+        color: var(--sub);
+        font-size: 12px;
+      }
+      #class-change-admin .change-table-wrap {
+        overflow-x: auto;
+        padding: 0 8px 10px 0;
+      }
+      #class-change-admin .change-table {
+        width: 100%;
+        min-width: 515px;
+        border-collapse: separate;
+        border-spacing: 0;
+        border-radius: 8px;
+        box-shadow: 2px 4px 6px #0000004d;
+        background: var(--paper);
+        font-size: 0.9rem;
+      }
+      #class-change-admin .change-table th,
+      #class-change-admin .change-table td {
+        padding: 12px 16px;
+        vertical-align: top;
+        text-align: left;
+      }
+      #class-change-admin .change-table th {
+        background: var(--list-heading);
+        color: #fff;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      #class-change-admin .change-table th:first-child {
+        width: 17%;
+        border-top-left-radius: 8px;
+      }
+      #class-change-admin .change-table th:nth-child(2) {
+        width: 21%;
+      }
+      #class-change-admin .change-table th:last-child {
+        width: 1%;
+        border-top-right-radius: 8px;
+      }
+      #class-change-admin .change-table td:last-child {
+        padding-left: 0;
+      }
+      #class-change-admin ul {
+        padding: 0;
+        list-style: none;
+      }
+      #class-change-admin .change-row select {
+        width: 100%;
+        min-width: 0;
+        min-height: 39px;
+        font: inherit;
+        font-size: 13px;
+        border: 1px solid var(--line);
+        padding: 6px 7px;
+        border-radius: 5px;
+        color: var(--ink);
+        background: var(--paper);
+      }
+      #class-change-admin .change-targets {
+        display: grid;
+        gap: 8px;
+      }
+      #class-change-admin .change-label {
+        display: block;
+        font-size: 11px;
+        color: var(--sub);
+        margin-bottom: 3px;
+      }
+      #class-change-admin button {
+        font: inherit;
+        font-weight: 670;
+        padding: 8px 13px;
+        min-height: 39px;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        color: var(--ink);
+        background: var(--paper);
+      }
+      #class-change-admin button:focus-visible,
+      #class-change-admin select:focus-visible {
+        outline: 2px solid var(--action);
+        outline-offset: 2px;
+      }
+      #class-change-admin button:disabled {
+        opacity: 0.55;
+      }
+      #class-change-admin .change-primary {
+        background: var(--action);
+        color: var(--action-ink);
+      }
+      #class-change-admin .change-secondary {
+        border-color: var(--line);
+      }
+      #class-change-admin .change-remove {
+        padding: 4px;
+        min-height: 34px;
+        color: var(--sub);
+        font-size: 19px;
+        background: transparent;
+      }
+      #class-change-admin .change-nav-toggle {
+        display: none;
+      }
+      #class-change-admin .change-actions {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 14px 16px;
+      }
+      #class-change-admin .change-panel .change-actions {
+        padding: 14px 8px 0 0;
+      }
+      #class-change-admin .change-result {
+        margin-top: 12px;
+        color: var(--sub);
+      }
+      #class-change-admin .change-dialog {
+        width: min(600px, calc(100% - 28px));
+        max-width: 100%;
+        border: 1px solid var(--line);
+        padding: 0;
+        border-radius: 10px;
+        background: var(--paper);
+        color: var(--ink);
+      }
+      #class-change-admin .change-dialog::backdrop {
+        background: #14153480;
+      }
+      #class-change-admin .change-dialog-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        padding: 18px 16px 13px;
+      }
+      #class-change-admin .change-dialog-top h2 {
+        font-size: 20px;
+      }
+      #class-change-admin .change-dialog ul {
+        border-block: 1px solid var(--line);
+      }
+      #class-change-admin .change-review-item {
+        padding: 11px 16px;
+        border-bottom: 1px solid var(--line);
+      }
+      #class-change-admin .change-review-item:last-child {
+        border-bottom: 0;
+      }
+      #class-change-admin .change-review-item strong {
+        margin-right: 8px;
+      }
+      #class-change-admin .change-review-item p {
+        color: var(--sub);
+        margin-top: 2px;
+      }
+      #class-change-admin .change-review-item .change-error {
+        color: var(--alert);
+      }
+      @media (max-width: 740px) {
+        #class-change-admin {
+          grid-template-columns: minmax(0, 1fr);
+          min-height: 0;
+        }
+        #class-change-admin .change-sidebar {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          padding: 10px;
+        }
+        #class-change-admin .change-brand {
+          font-size: 17px;
+        }
+        #class-change-admin .change-brand span {
+          display: inline;
+          margin-left: 5px;
+        }
+        #class-change-admin .change-nav-toggle {
+          display: block;
+        }
+        #class-change-admin nav {
+          width: 100%;
+          margin-top: 8px;
+        }
+        #class-change-admin .change-nav-toggle[aria-expanded="false"] + nav {
+          display: none;
+        }
+      }
+    </style>
+    <script>
+      (() => {
+        const root = document.getElementById("class-change-admin");
+        const find = (selector) => root.querySelector(selector);
+        const rowsElement = find("[data-change-rows]");
+        const dialog = find("dialog");
+        const operations = { cancel: "キャンセル", book: "予約", move: "振替" };
+        const customers = [
+          ["sato", "佐藤 美咲"],
+          ["suzuki", "鈴木 直樹"],
+          ["tanaka", "田中 彩香"],
+        ];
+        const slots = [
+          { id: "a", label: "12/17（木）18:00 · Keziah", customer: "sato" },
+          { id: "b", label: "12/18（金）17:00 · Keziah", customer: "tanaka" },
+          { id: "c", label: "12/19（土）17:00 · Elian", customer: "" },
+          { id: "d", label: "12/21（月）18:30 · Tahnee", customer: "" },
+          { id: "e", label: "12/22（火）17:30 · Sheryll", customer: "" },
+        ];
+        const slot = (id) => slots.find((entry) => entry.id === id);
+        const customerName = (id) =>
+          customers.find(([value]) => value === id)?.[1] ?? "未選択";
+        const emptyRow = () => ({
+          operation: "",
+          customer: "",
+          source: "",
+          target: "",
+        });
+        let rows = [
+          { operation: "cancel", customer: "sato", source: "a", target: "" },
+          { operation: "book", customer: "suzuki", source: "", target: "c" },
+          { operation: "move", customer: "tanaka", source: "b", target: "d" },
+        ];
+
+        function select(
+          index,
+          field,
+          label,
+          options,
+          value,
+          placeholder,
+          visibleLabel,
+        ) {
+          return `<label>${visibleLabel ? `<span class="change-label">${label}</span>` : ""}
+      <select aria-label="${index + 1}行目の${label}" data-index="${index}" data-field="${field}">
+        <option value="">${placeholder}</option>
+        ${options.map(([id, text]) => `<option value="${id}" ${id === value ? "selected" : ""}>${text}</option>`).join("")}
+      </select></label>`;
+        }
+
+        function render() {
+          rowsElement.innerHTML = rows
+            .map((row, index) => {
+              const sources = slots.filter(
+                (entry) => row.customer && entry.customer === row.customer,
+              );
+              const destinations = slots.filter(
+                (entry) =>
+                  entry.id !== row.source &&
+                  (entry.id === row.target ||
+                    !entry.customer ||
+                    rows.some(
+                      (other) => other !== row && other.source === entry.id,
+                    )),
+              );
+              const slotOptions = (entries) =>
+                entries.map((entry) => [
+                  entry.id,
+                  entry.label +
+                    (entries === destinations && entry.customer
+                      ? rows.some((other) => other.source === entry.id)
+                        ? "（この一覧の変更で空く予定）"
+                        : "（予約済み）"
+                      : ""),
+                ]);
+              const isMove = row.operation === "move";
+              const from =
+                row.operation && row.operation !== "book"
+                  ? select(
+                      index,
+                      "source",
+                      isMove ? "振替元" : "キャンセルするクラス",
+                      slotOptions(sources),
+                      row.source,
+                      "予約済みクラスを選択",
+                      true,
+                    )
+                  : "";
+              const to =
+                row.operation && row.operation !== "cancel"
+                  ? select(
+                      index,
+                      "target",
+                      isMove ? "振替先" : "予約する枠",
+                      slotOptions(destinations),
+                      row.target,
+                      "空き枠を選択",
+                      true,
+                    )
+                  : "";
+
+              return `<tr class="change-row">
+        <td>${select(index, "operation", "操作", Object.entries(operations), row.operation, "操作を選択", false)}</td>
+        <td>${select(index, "customer", "お客さま", customers, row.customer, "お客さまを選択", false)}</td>
+        <td><div class="change-targets">${from || to ? from + to : '<span class="change-label">操作を選ぶと、対象を指定できます。</span>'}</div></td>
+        <td><button type="button" class="change-remove" data-remove="${index}" aria-label="${index + 1}行目を削除">×</button></td>
+      </tr>`;
+            })
+            .join("");
+          find("[data-review]").disabled = rows.length === 0;
+          find("[data-review]").textContent = rows.length
+            ? `${rows.length}件の変更を確認`
+            : "変更を確認";
+        }
+
+        function checkRows() {
+          const errors = rows.map((row) => {
+            if (
+              !row.operation ||
+              !row.customer ||
+              (row.operation !== "book" && !row.source) ||
+              (row.operation !== "cancel" && !row.target)
+            )
+              return "未入力の項目があります。";
+            if (row.source && slot(row.source)?.customer !== row.customer)
+              return "このお客さまの予約を選んでください。";
+            if (row.operation === "move" && row.source === row.target)
+              return "振替元と異なる枠を選んでください。";
+            if (
+              row.source &&
+              rows.filter((other) => other.source === row.source).length > 1
+            )
+              return "同じ予約が複数行で指定されています。";
+            if (
+              row.target &&
+              rows.filter((other) => other.target === row.target).length > 1
+            )
+              return "同じ講師・日時が複数行で指定されています。";
+            return "";
+          });
+          let updated;
+          do {
+            updated = false;
+            rows.forEach((row, index) => {
+              if (
+                !errors[index] &&
+                slot(row.target)?.customer &&
+                !rows.some(
+                  (other, otherIndex) =>
+                    other.source === row.target && !errors[otherIndex],
+                )
+              ) {
+                errors[index] = "選択した枠には既存の予約があります。";
+                updated = true;
+              }
+            });
+          } while (updated);
+          return errors;
+        }
+
+        function showReview() {
+          const errors = checkRows();
+          const count = errors.filter(Boolean).length;
+          find("[data-review-summary]").textContent = count
+            ? `${count}件の入力を見直してください。`
+            : `${rows.length}件の変更を反映できます。`;
+          find("[data-review-items]").innerHTML = rows
+            .map((row, index) => {
+              const from = slot(row.source)?.label;
+              const to = slot(row.target)?.label;
+              const detail = [from, to].filter(Boolean).join(" → ");
+              return `<li class="change-review-item">
+        <strong>${operations[row.operation] ?? "操作未選択"}</strong>${customerName(row.customer)}
+        ${detail ? `<p>${detail}</p>` : ""}
+        ${errors[index] ? `<p class="change-error">${errors[index]}</p>` : ""}
+      </li>`;
+            })
+            .join("");
+          const apply = find("[data-apply]");
+          apply.disabled = count > 0;
+          apply.textContent = `${rows.length}件を反映`;
+          dialog.showModal();
+        }
+
+        rowsElement.addEventListener("change", (event) => {
+          const { index, field } = event.target.dataset;
+          if (index == null) return;
+          const row = rows[index];
+          row[field] = event.target.value;
+          if (field === "operation") {
+            row.source = "";
+            row.target = "";
+          }
+          if (field === "customer") row.source = "";
+          if (row.source && row.source === row.target) row.target = "";
+          render();
+          find(`[data-index="${index}"][data-field="${field}"]`)?.focus();
+        });
+
+        rowsElement.addEventListener("click", (event) => {
+          const button = event.target.closest("[data-remove]");
+          if (!button) return;
+          rows.splice(Number(button.dataset.remove), 1);
+          render();
+          find("[data-add]").focus();
+        });
+
+        find("[data-add]").addEventListener("click", () => {
+          rows.push(emptyRow());
+          find("[data-result]").hidden = true;
+          render();
+          find(
+            `[data-index="${rows.length - 1}"][data-field="operation"]`,
+          ).focus();
+        });
+
+        find("[data-review]").addEventListener("click", showReview);
+        const navToggle = find(".change-nav-toggle");
+        navToggle.addEventListener("click", () => {
+          navToggle.setAttribute(
+            "aria-expanded",
+            String(navToggle.getAttribute("aria-expanded") !== "true"),
+          );
+        });
+        root
+          .querySelectorAll("[data-close]")
+          .forEach((button) =>
+            button.addEventListener("click", () => dialog.close()),
+          );
+        find("[data-apply]").addEventListener("click", () => {
+          if (checkRows().some(Boolean)) return;
+          rows.forEach(({ source }) => {
+            if (source) slot(source).customer = "";
+          });
+          rows.forEach(({ customer, target }) => {
+            if (target) slot(target).customer = customer;
+          });
+          const result = find("[data-result]");
+          result.textContent = `${rows.length}件を反映しました（プレビュー）。`;
+          result.hidden = false;
+          rows = [];
+          dialog.close();
+          render();
+          find("[data-add]").focus();
+        });
+
+        render();
+      })();
+    </script>
+  </body>
+</html>
