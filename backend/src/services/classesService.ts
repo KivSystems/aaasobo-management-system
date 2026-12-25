@@ -325,8 +325,9 @@ export const updateClass = async (
 export const cancelClassById = async (
   classId: number,
   actor?: ClassChangeActor,
+  db: typeof prisma | Prisma.TransactionClient = prisma,
 ) => {
-  await prisma.$transaction(async (tx) => {
+  const cancel = async (tx: Prisma.TransactionClient) => {
     const now = new Date();
     const target = await tx.class.findUniqueOrThrow({ where: { id: classId } });
     if (["booked", "rebooked"].includes(target.status))
@@ -344,7 +345,8 @@ export const cancelClassById = async (
         updatedAt: now,
       },
     });
-  });
+  };
+  return "$transaction" in db ? db.$transaction(cancel) : cancel(db);
 };
 
 // Cancel classes by instructor
@@ -823,8 +825,9 @@ export const rebookClass = async (
   newClass: NewClassToRebookType,
   childrenToAttend: number[],
   actor?: ClassChangeActor,
+  db: typeof prisma | Prisma.TransactionClient = prisma,
 ) => {
-  return await prisma.$transaction(async (tx) => {
+  const rebook = async (tx: Prisma.TransactionClient) => {
     await lockInstructorSlot(tx, newClass);
     await assertInstructorAvailable(tx, newClass);
 
@@ -882,7 +885,8 @@ export const rebookClass = async (
 
     await recordClassSnapshot(tx, newRebookedClass.id, actor, "CLASS_REBOOKED");
     return newRebookedClass;
-  });
+  };
+  return "$transaction" in db ? db.$transaction(rebook) : rebook(db);
 };
 
 const lockInstructorSlot = async (

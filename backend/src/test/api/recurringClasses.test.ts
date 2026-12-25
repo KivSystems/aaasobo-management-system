@@ -86,6 +86,132 @@ afterEach(() => {
 });
 
 describe("POST /recurring-classes", () => {
+  it("allows disjoint twice-monthly pairs to share a slot and generates only the selected weeks", async () => {
+    const cookie = await createAdminAuthCookie();
+    const first = await setupCore({
+      slotWeekday: 6,
+      slotStartTime: "16:00",
+      slotEffectiveFrom: new Date("2026-01-01"),
+      childrenCount: 1,
+    });
+    const second = await setupCore({
+      slotWeekday: 6,
+      slotStartTime: "16:00",
+      slotEffectiveFrom: new Date("2026-01-01"),
+      childrenCount: 1,
+    });
+    const third = await setupCore({
+      slotWeekday: 6,
+      slotStartTime: "16:00",
+      slotEffectiveFrom: new Date("2026-01-01"),
+      childrenCount: 1,
+    });
+    await prisma.plan.updateMany({
+      where: {
+        id: {
+          in: [
+            first.subscription.planId,
+            second.subscription.planId,
+            third.subscription.planId,
+          ],
+        },
+      },
+      data: { twiceMonthly: true },
+    });
+    const create = (fixture: typeof first, monthWeeks: number[]) =>
+      request(server)
+        .post("/recurring-classes")
+        .set("Cookie", cookie)
+        .send({
+          instructorId: first.instructor.id,
+          weekday: 6,
+          startTime: "16:00",
+          customerId: fixture.customer.id,
+          childrenIds: fixture.children.map((child) => child.id),
+          subscriptionId: fixture.subscription.id,
+          startDate: "2027-01-01",
+          monthWeeks,
+        });
+    await create(first, [2, 4]).expect(201);
+    await create(second, [1, 3]).expect(201);
+    await create(third, [1, 4]).expect(400);
+    const dates = await prisma.class.findMany({
+      where: {
+        instructorId: first.instructor.id,
+        customerId: first.customer.id,
+        dateTime: { lt: new Date("2027-02-01T00:00:00+09:00") },
+      },
+      orderBy: { dateTime: "asc" },
+    });
+    expect(
+      dates.map((row) => row.dateTime?.toISOString().slice(0, 10)),
+    ).toEqual(["2027-01-09", "2027-01-23"]);
+  });
+
+  it("generates only the chosen monthly weeks and respects closures in the monthly job", async () => {
+    const cookie = await createAdminAuthCookie();
+    const f = await setupCore({
+      slotWeekday: 6,
+      slotStartTime: "16:00",
+      slotEffectiveFrom: new Date("2026-01-01"),
+      childrenCount: 1,
+    });
+    await prisma.plan.update({
+      where: { id: f.subscription.planId },
+      data: { twiceMonthly: true },
+    });
+    const schedule = await prisma.recurringClass.create({
+      data: {
+        subscriptionId: f.subscription.id,
+        instructorId: f.instructor.id,
+        startAt: new Date("2027-01-09T16:00:00+09:00"),
+        monthWeeks: [2, 4],
+        recurringClassAttendance: { create: { childrenId: f.children[0].id } },
+      },
+    });
+    const closure = await createEvent({
+      name: "お休み / No Class",
+      color: "#111111",
+    });
+    await createSchedule(closure.id, new Date("2027-01-23"));
+    const generate = () =>
+      request(server)
+        .post("/classes/create-classes")
+        .set("Cookie", cookie)
+        .send({ month: "January", year: 2027 });
+    await generate().expect(201);
+    await generate().expect(201);
+    const dates = await prisma.class.findMany({
+      where: { recurringClassId: schedule.id },
+    });
+    expect(
+      dates.map((row) => row.dateTime?.toISOString().slice(0, 10)),
+    ).toEqual(["2027-01-09"]);
+  });
+
+  it("rejects a week pair for a weekly plan", async () => {
+    const cookie = await createAdminAuthCookie();
+    const f = await setupCore({
+      slotWeekday: 6,
+      slotStartTime: "16:00",
+      slotEffectiveFrom: new Date("2026-01-01"),
+      childrenCount: 1,
+    });
+    await request(server)
+      .post("/recurring-classes")
+      .set("Cookie", cookie)
+      .send({
+        instructorId: f.instructor.id,
+        weekday: 6,
+        startTime: "16:00",
+        customerId: f.customer.id,
+        childrenIds: f.children.map((child) => child.id),
+        subscriptionId: f.subscription.id,
+        startDate: "2027-01-01",
+        monthWeeks: [2, 4],
+      })
+      .expect(400);
+  });
   it.each([
     ["2026-10-15", 400],
     ["2026-11-01", 201],

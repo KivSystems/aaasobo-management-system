@@ -26,6 +26,7 @@ export const SubscriptionResponse = z.object({
     .object({
       id: z.number().describe("Plan ID"),
       name: z.string().describe("Plan name"),
+      twiceMonthly: z.boolean().optional(),
       weeklyClassTimes: z.number().describe("Weekly class times"),
       description: z.string().describe("Plan description"),
       createdAt: z.iso.datetime().describe("Plan creation date"),

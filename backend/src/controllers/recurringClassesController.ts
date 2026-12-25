@@ -62,6 +62,9 @@ function handleRegularClassError(error: unknown, res: Response): Response {
     "Subscription no longer accepts regular classes",
     "Regular class cannot start before subscription",
     "Regular class change cannot precede its start date",
+    "Choose two weeks for this plan",
+    "This plan has a weekly schedule",
+    "This plan already has a regular schedule",
   ];
 
   if (businessLogicErrors.includes(err.message)) {

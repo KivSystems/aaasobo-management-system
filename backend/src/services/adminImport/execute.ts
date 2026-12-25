@@ -1,3 +1,4 @@
+import { parseMonthWeeks } from "../../utils/classRecurrence";
 import { InstructorBirthday } from "../../../../shared/schemas/instructors";
 import JSZip from "jszip";
 import { Prisma, Status } from "@prisma/client";
@@ -17,6 +18,7 @@ type RowByFile = {
     | "name"
     | "description"
     | "weekly_class_times"
+    | "twice_monthly"
     | "english_background"
     | "termination_at",
     string
@@ -92,6 +94,7 @@ type RowByFile = {
   "system_status.csv": Record<"status", string>;
   "recurring_classes.csv": Record<
     | "recurring_class_ref"
+    | "month_weeks"
     | "subscription_ref"
     | "instructor_ref"
     | "start_at"
@@ -175,6 +178,7 @@ const IMPORT_TRANSACTION_TIMEOUT_MS = 180_000;
 export const IMPORT_RESET_TABLES = [
   "ClassChangeOutbox",
   "ClassChangeHistory",
+  "SpreadsheetClassChange",
   "ClassAttendance",
   "Class",
   "RecurringClassAttendance",
@@ -460,9 +464,12 @@ function parseFileRows<K extends NormalizedFileName>(
     normalizeCell(cell),
   );
 
-  const sameLength = actualHeaders.length === expectedHeaders.length;
-  const sameOrder = expectedHeaders.every(
-    (header, index) => actualHeaders[index] === header,
+  const optionalTail = file === "plans.csv" || file === "recurring_classes.csv";
+  const sameLength =
+    actualHeaders.length === expectedHeaders.length ||
+    (optionalTail && actualHeaders.length === expectedHeaders.length - 1);
+  const sameOrder = actualHeaders.every(
+    (header, index) => expectedHeaders[index] === header,
   );
 
   if (!sameLength || !sameOrder) {
@@ -644,6 +651,15 @@ export function validateNormalizedImportFiles(
   };
 
   for (const row of parsed["plans.csv"]) {
+    if (!["", "true", "false"].includes(row.data.twice_monthly)) {
+      addIssue(
+        issues,
+        "plans.csv",
+        row.rowNumber,
+        "twice_monthly",
+        "Expected true or false",
+      );
+    }
     assertRequired(
       issues,
       "plans.csv",
@@ -1595,7 +1611,43 @@ export function validateNormalizedImportFiles(
     );
   }
 
+  const monthlyPlanRefs = new Set(
+    parsed["plans.csv"]
+      .filter((row) => row.data.twice_monthly === "true")
+      .map((row) => row.data.plan_ref),
+  );
+  const monthlySubscriptionRefs = new Set(
+    parsed["subscriptions.csv"]
+      .filter((row) => monthlyPlanRefs.has(row.data.plan_ref))
+      .map((row) => row.data.subscription_ref),
+  );
+  const monthlySchedules = new Set<string>();
   for (const row of parsed["recurring_classes.csv"]) {
+    const monthly = monthlySubscriptionRefs.has(row.data.subscription_ref);
+    if (
+      (monthly && parseMonthWeeks(row.data.month_weeks).length !== 2) ||
+      (!monthly && row.data.month_weeks)
+    ) {
+      addIssue(
+        issues,
+        "recurring_classes.csv",
+        row.rowNumber,
+        "month_weeks",
+        monthly
+          ? "Enter two different week numbers from 1–4 (for example 2-4)"
+          : "Week numbers require a twice-monthly plan",
+      );
+    }
+    if (monthly && monthlySchedules.has(row.data.subscription_ref)) {
+      addIssue(
+        issues,
+        "recurring_classes.csv",
+        row.rowNumber,
+        "subscription_ref",
+        "The twice-monthly plan accepts one regular schedule",
+      );
+    }
+    if (monthly) monthlySchedules.add(row.data.subscription_ref);
     assertExists(
       issues,
       "recurring_classes.csv",
@@ -1751,6 +1803,7 @@ async function insertValidatedRows(tx: TxClient, parsed: ParsedNormalizedRows) {
       name: row.data.name,
       description: row.data.description,
       weeklyClassTimes: Number(row.data.weekly_class_times),
+      twiceMonthly: row.data.twice_monthly === "true",
       englishBackground: Number(row.data.english_background),
       terminationAt: parseOptionalDateTime(row.data.termination_at),
     })),
@@ -1995,6 +2048,7 @@ async function insertValidatedRows(tx: TxClient, parsed: ParsedNormalizedRows) {
   const recurringClassIdByRef = new Map<string, number>();
   const createdRecurringClasses = await tx.recurringClass.createManyAndReturn({
     data: parsed["recurring_classes.csv"].map((row) => ({
+      monthWeeks: parseMonthWeeks(row.data.month_weeks),
       subscriptionId: row.data.subscription_ref
         ? subscriptionIdByRef.get(row.data.subscription_ref)!
         : null,

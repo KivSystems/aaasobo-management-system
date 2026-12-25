@@ -893,7 +893,7 @@ async function validateCustomerDatabase(
       }),
       tx.plan.findMany({
         where: { name: { in: planNames } },
-        select: { id: true, name: true },
+        select: { id: true, name: true, twiceMonthly: true },
       }),
       tx.instructor.findMany({
         where: { id: { in: instructorIds } },
@@ -952,6 +952,20 @@ async function validateCustomerDatabase(
           row.rowNumber,
           "plan_name",
           `Multiple existing plans exactly match "${planName}"`,
+        );
+      } else if (
+        matches[0].twiceMonthly &&
+        recurringClasses.some(
+          (regular) =>
+            regular.data.subscription_ref === row.data.subscription_ref,
+        )
+      ) {
+        issue(
+          issues,
+          "subscriptions.csv",
+          row.rowNumber,
+          "plan_name",
+          "Use the full-roster import or set the two fixed weeks in the regular class editor",
         );
       }
     }

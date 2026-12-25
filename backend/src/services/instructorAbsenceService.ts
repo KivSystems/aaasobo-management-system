@@ -21,12 +21,15 @@ export const getInstructorAbsences = async (instructorId: number) => {
   }
 };
 
-export const addInstructorAbsence = async (data: {
-  instructorId: number;
-  absentAt: Date;
-}) => {
+export const addInstructorAbsence = async (
+  data: {
+    instructorId: number;
+    absentAt: Date;
+  },
+  db: typeof prisma | Prisma.TransactionClient = prisma,
+) => {
   try {
-    return await prisma.$transaction(async (tx) => {
+    const add = async (tx: Prisma.TransactionClient) => {
       const now = new Date();
       const lockKey = `instructor:${data.instructorId}:${data.absentAt.toISOString()}`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
@@ -102,7 +105,8 @@ export const addInstructorAbsence = async (data: {
           customer: classItem.customer,
         })),
       };
-    });
+    };
+    return await ("$transaction" in db ? db.$transaction(add) : add(db));
   } catch (error) {
     if (error instanceof CompletedClassAbsenceConflictError) {
       throw error;

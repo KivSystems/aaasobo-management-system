@@ -1,3 +1,14 @@
+import { Prisma } from "@prisma/client";
+import { z } from "zod";
+import { prisma } from "../../prisma/prismaClient";
+import { SpreadsheetClassChange } from "../../../shared/schemas/spreadsheetClassChanges";
+import {
+  applySpreadsheetChange,
+  spreadsheetClassesForDay,
+  SpreadsheetChangeConflict,
+} from "../services/spreadsheetClassChangeService";
+import { InstructorUnavailableError } from "../services/classesService";
+import { CompletedClassAbsenceConflictError } from "../services/instructorAbsenceService";
 import { listClassChangeHistory } from "../services/classChangeHistoryService";
 import express, { RequestHandler } from "express";
 import {
@@ -1191,6 +1202,59 @@ const validatedRouteConfigs = {
 } as const;
 
 export const adminsRouter = express.Router();
+adminsRouter.get(
+  "/spreadsheet-class-changes",
+  verifyAuthentication(AUTH_ROLES.A),
+  async (req, res, next) => {
+    const date = z.iso.date().safeParse(req.query.date);
+    if (!date.success)
+      return res.status(400).json({ message: "日付を選択してください。" });
+    try {
+      const [classes, instructors] = await Promise.all([
+        spreadsheetClassesForDay(date.data),
+        prisma.instructor.findMany({
+          where: { terminationAt: null },
+          select: { id: true, nickname: true },
+          orderBy: { nickname: "asc" },
+        }),
+      ]);
+      res.json({ classes, instructors });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+adminsRouter.post(
+  "/spreadsheet-class-changes",
+  verifyAuthentication(AUTH_ROLES.A),
+  async (req, res, next) => {
+    const parsed = SpreadsheetClassChange.safeParse(req.body);
+    if (!parsed.success)
+      return res.status(400).json({ message: "入力内容を確認してください。" });
+    const adminId = Number(
+      (req as express.Request & { user: { id: string } }).user.id,
+    );
+    try {
+      res.json(await applySpreadsheetChange(adminId, parsed.data));
+    } catch (error) {
+      if (error instanceof SpreadsheetChangeConflict)
+        return res.status(409).json({ message: error.message });
+      if (
+        error instanceof InstructorUnavailableError ||
+        error instanceof CompletedClassAbsenceConflictError ||
+        (error instanceof Error &&
+          error.message === "rebooking credit unavailable") ||
+        (error instanceof Prisma.PrismaClientKnownRequestError &&
+          ["P2002", "P2034"].includes(error.code))
+      )
+        return res.status(409).json({
+          message:
+            "振替枠・予約状況が変更されたか、操作できない状態です。最新の予定を確認してください。",
+        });
+      next(error);
+    }
+  },
+);
 adminsRouter.get(
   "/class-change-history",
   verifyAuthentication(["admin"]),

@@ -428,6 +428,7 @@ describe("adminImport normalize service", () => {
       "2",
       "0",
       "",
+      "",
     ]);
   });
 
@@ -497,8 +498,9 @@ describe("adminImport normalize service", () => {
         "instructor_ref",
         "start_at",
         "end_at",
+        "month_weeks",
       ],
-      ["RC0001", "SU0001", "IN0001", "2026-06-01T19:00:00+09:00", ""],
+      ["RC0001", "SU0001", "IN0001", "2026-06-01T19:00:00+09:00", "", ""],
     ]);
 
     const attendanceRows = csvRows(

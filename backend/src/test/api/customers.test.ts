@@ -349,14 +349,14 @@ describe("GET /customers/:id/child-profiles", () => {
     expect(response.body).toHaveLength(2);
   });
 
-  it("returns imported child profiles without personal information", async () => {
+  it("returns imported child profiles without a birthdate or personal information", async () => {
     const authCookie = await createAdminAuthCookie();
     const customer = await createCustomer();
     const child = await prisma.child.create({
       data: {
         customerId: customer.id,
         name: faker.person.fullName(),
-        birthdate: faker.date.past({ years: 10 }),
+        birthdate: null,
         personalInfo: null,
       },
     });
@@ -367,7 +367,19 @@ describe("GET /customers/:id/child-profiles", () => {
       .expect(200);
 
     expect(response.body).toEqual([
-      expect.objectContaining({ id: child.id, personalInfo: null }),
+      expect.objectContaining({
+        id: child.id,
+        birthdate: null,
+        personalInfo: null,
+      }),
+    ]);
+    const children = await request(server)
+      .get("/children")
+      .query({ customerId: customer.id })
+      .set("Cookie", authCookie)
+      .expect(200);
+    expect(children.body.children).toEqual([
+      expect.objectContaining({ id: child.id, birthdate: null }),
     ]);
   });
 });

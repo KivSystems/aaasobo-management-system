@@ -12,6 +12,7 @@ const slot = z.object({
   instructorId: z.number().nullable(),
   classId: z.number().optional(),
   recurringClassId: z.number().optional(),
+  monthWeeks: z.array(z.number()).optional(),
   endAt: z.string().nullable().optional(),
   children: z.array(child).optional(),
 });
@@ -64,7 +65,12 @@ export function formatHistoryDate(
 }
 export function formatHistoryDetails(details: ClassChangeDetails): string {
   const describe = (value: z.infer<typeof slot>, regular = false) =>
-    `${formatHistoryDate(value.dateTime, regular)} ${value.instructor}`;
+    formatHistoryDate(value.dateTime, regular) +
+    (regular && value.monthWeeks?.length
+      ? "（第" + value.monthWeeks.join("・") + "週）"
+      : "") +
+    " " +
+    value.instructor;
   if (details.type === "REGULAR_CLASS_CHANGED")
     return `変更前: ${describe(details.before, true)}\n変更後: ${describe(details.after, true)}\n適用日: ${formatHistoryDate(details.effectiveAt).split(" ")[0]}`;
   return describe(details.target);

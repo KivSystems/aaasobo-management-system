@@ -63,16 +63,6 @@ export function getJstDateAtUtcMidnight(date: Date = new Date()): Date {
   return new Date(`${toJstDateKey(date)}T00:00:00.000Z`);
 }
 
-// Generate the data between `start` and `end` dates including `end`.
-export function createDatesBetween(start: Date, end: Date): Date[] {
-  const dates = [];
-  while (start < end) {
-    dates.push(new Date(start));
-    start.setUTCDate(start.getUTCDate() + 7);
-  }
-  return dates;
-}
-
 // Return the number of the week day (e.g., Sun: 0, Mon: 1...)
 const getDayNumber = (day: Day): number => {
   return days.indexOf(day);

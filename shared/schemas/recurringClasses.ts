@@ -29,6 +29,12 @@ export const GetRecurringClassesHistoryCountQuery = z.object({
     .transform(Number),
 });
 
+const MonthWeeks = z
+  .array(z.number().int().min(1).max(4))
+  .length(2)
+  .refine((weeks) => new Set(weeks).size === 2, "Choose two different weeks")
+  .optional();
+
 // Request body schemas
 export const CreateRecurringClassRequest = z.object({
   instructorId: z
@@ -55,6 +61,7 @@ export const CreateRecurringClassRequest = z.object({
     .int()
     .positive("Subscription ID must be a positive integer"),
   startDate: z.string().min(1, "Start date is required"),
+  monthWeeks: MonthWeeks,
   timezone: z.string().default("Asia/Tokyo"),
 });
 
@@ -83,12 +90,14 @@ export const UpdateRecurringClassRequest = z.object({
     .array(z.number().int().positive())
     .min(1, "At least one child ID is required"),
   startDate: z.string().min(1, "Start date is required"),
+  monthWeeks: MonthWeeks,
   timezone: z.string().default("Asia/Tokyo"),
 });
 
 // Response schemas
 export const RecurringClassResponse = z.object({
   id: z.number(),
+  monthWeeks: z.array(z.number()).optional(),
   subscriptionId: z.number(),
   instructorId: z.number().nullable(),
   customerId: z.number().nullable(),

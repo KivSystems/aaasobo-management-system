@@ -108,6 +108,10 @@ export default function EditRegularClassModal({
   } | null>(null);
 
   // Form state
+  const [monthWeeks, setMonthWeeks] = useState<number[]>([]);
+  const twiceMonthly = Boolean(
+    plan?.twiceMonthly || recurringClass?.monthWeeks?.length,
+  );
   const [startDate, setStartDate] = useState("");
   const [minDate, setMinDate] = useState("");
   const [selectedInstructorId, setSelectedInstructorId] = useState<
@@ -134,6 +138,7 @@ export default function EditRegularClassModal({
   useEffect(() => {
     if (!isOpen) return;
     setConfirmation(null);
+    setMonthWeeks(recurringClass?.monthWeeks ?? []);
 
     // Set minimum date to one week from today
     const oneWeekFromNow = new Date(
@@ -309,6 +314,14 @@ export default function EditRegularClassModal({
       return;
     }
 
+    if (twiceMonthly && monthWeeks.length !== 2) {
+      setError(
+        language === "ja"
+          ? "異なる週を2つ選択してください。"
+          : "Choose two different weeks.",
+      );
+      return;
+    }
     setLoading(true);
     setError("");
 
@@ -321,6 +334,7 @@ export default function EditRegularClassModal({
         startTime: finalStartTime,
         startDate: startDate,
         timezone: "Asia/Tokyo",
+        ...(twiceMonthly && { monthWeeks }),
       };
 
       if (recurringClass) {
@@ -461,6 +475,42 @@ export default function EditRegularClassModal({
             </div>
           </div>
 
+          {twiceMonthly && (
+            <section className={styles.section}>
+              <div className={styles.sectionHeader}>
+                <CalendarIcon className={styles.sectionIcon} />
+                <h3>
+                  {language === "ja"
+                    ? "毎月の受講週（日本時間）"
+                    : "Class weeks each month (Japan time)"}
+                </h3>
+              </div>
+              <div className={styles.weekOptions}>
+                {[1, 2, 3, 4].map((week) => (
+                  <label key={week}>
+                    <input
+                      type="checkbox"
+                      checked={monthWeeks.includes(week)}
+                      disabled={
+                        monthWeeks.length === 2 && !monthWeeks.includes(week)
+                      }
+                      onChange={(event) =>
+                        setMonthWeeks(
+                          event.target.checked
+                            ? [...monthWeeks, week]
+                            : monthWeeks.filter((value) => value !== week),
+                        )
+                      }
+                    />
+                    {language === "ja"
+                      ? "第" + week + "週"
+                      : ["First", "Second", "Third", "Fourth"][week - 1]}
+                  </label>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* Instructor & Schedule Section */}
           <div className={styles.section}>
             <div className={styles.sectionHeader}>
@@ -503,6 +553,7 @@ export default function EditRegularClassModal({
                     <InstructorSchedule
                       instructorId={selectedInstructor.id}
                       effectiveDate={startDate}
+                      twiceMonthly={twiceMonthly}
                       onSlotSelect={handleScheduleSlotSelect}
                       selectedWeekday={selectedWeekday}
                       selectedStartTime={selectedStartTime}
