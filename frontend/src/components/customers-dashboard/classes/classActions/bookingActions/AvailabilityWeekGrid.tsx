@@ -29,6 +29,7 @@ type AvailabilityWeekGridProps = {
   onSlotSelect: (slot: AvailabilityWeekGridSlot) => void;
   language: LanguageType;
   isFreeTrial: boolean;
+  bookingDeadline?: number;
   showInstructorCount?: boolean;
 };
 
@@ -127,6 +128,7 @@ export default function AvailabilityWeekGrid({
   language,
   isFreeTrial,
   showInstructorCount = false,
+  bookingDeadline,
 }: AvailabilityWeekGridProps) {
   const timeZone = useCustomerTimeZone();
   const resolvedTimeZone = timeZone || DATE_KEY_TIME_ZONE;
@@ -225,10 +227,15 @@ export default function AvailabilityWeekGrid({
   const slotsByDate = useMemo(() => {
     const grouped = slots.reduce<Record<string, AvailabilityWeekGridSlot[]>>(
       (groupedSlots, slot) => {
-        if (new Date(slot.dateTime).getTime() < earliestBookingTime) {
+        const date = new Date(slot.dateTime);
+        const timestamp = date.getTime();
+        if (
+          timestamp < earliestBookingTime ||
+          (bookingDeadline !== undefined && timestamp > bookingDeadline)
+        ) {
           return groupedSlots;
         }
-        const dateKey = getDateKey(new Date(slot.dateTime), resolvedTimeZone);
+        const dateKey = getDateKey(date, resolvedTimeZone);
         if (!groupedSlots[dateKey]) {
           groupedSlots[dateKey] = [];
         }
@@ -247,7 +254,7 @@ export default function AvailabilityWeekGrid({
     });
 
     return grouped;
-  }, [earliestBookingTime, resolvedTimeZone, slots]);
+  }, [bookingDeadline, earliestBookingTime, resolvedTimeZone, slots]);
 
   const goToPreviousWeek = useCallback(() => {
     setWeekStart((currentWeekStart) => addDays(currentWeekStart, -7));
@@ -287,6 +294,11 @@ export default function AvailabilityWeekGrid({
             className={styles.iconButton}
             aria-label={language === "ja" ? "次の週" : "Next week"}
             onClick={goToNextWeek}
+            disabled={
+              bookingDeadline !== undefined &&
+              addDays(weekStart, 7) >
+                getDateKey(new Date(bookingDeadline), resolvedTimeZone)
+            }
           >
             &rsaquo;
           </button>

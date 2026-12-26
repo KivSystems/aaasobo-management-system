@@ -40,6 +40,7 @@ export const getPlanController = async (
         id: plan.id,
         name: plan.name,
         weeklyClassTimes: plan.weeklyClassTimes,
+        twiceMonthly: plan.twiceMonthly,
         description: plan.description,
         englishBackground: plan.englishBackground,
       },

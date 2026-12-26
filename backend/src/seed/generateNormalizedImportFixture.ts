@@ -131,6 +131,7 @@ type RecurringClassDef = {
   instructor_ref: string;
   start_at: string;
   end_at: string;
+  is_group: string;
 };
 
 type RecurringClassAttendanceDef = {
@@ -746,6 +747,7 @@ function recurringRows(
     instructor_ref: item.instructorRef,
     start_at: item.startAt,
     end_at: "",
+    is_group: "",
   }));
 }
 

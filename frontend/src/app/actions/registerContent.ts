@@ -16,7 +16,10 @@ export async function registerContent(
   const planNameJpn = formData.get("planNameJpn");
   const eventNameEng = formData.get("eventNameEng");
   const eventNameJpn = formData.get("eventNameJpn");
-  const weeklyClassTimes = Number(formData.get("weeklyClassTimes"));
+  const twiceMonthly = formData.get("twiceMonthly") === "on";
+  const weeklyClassTimes = twiceMonthly
+    ? 1
+    : Number(formData.get("weeklyClassTimes"));
   const color = formData.get("color");
   const description = formData.get("description");
   const categoryType = formData.get("categoryType");
@@ -47,6 +50,7 @@ export async function registerContent(
           planNameEng: parsedForm.data.planNameEng,
           planNameJpn: parsedForm.data.planNameJpn,
           weeklyClassTimes: parsedForm.data.weeklyClassTimes,
+          twiceMonthly,
           description: parsedForm.data.description,
           englishBackground: parsedForm.data.englishBackground,
           cookie,

@@ -17,6 +17,7 @@ interface InstructorAvailabilityCalendarProps {
   ) => void;
   language: "ja" | "en";
   isFreeTrial: boolean;
+  bookingDeadline?: number;
 }
 
 const createInstructorProfile = (
@@ -36,6 +37,7 @@ export default function InstructorAvailabilityCalendar({
   onSlotSelect,
   language,
   isFreeTrial,
+  bookingDeadline,
 }: InstructorAvailabilityCalendarProps) {
   const fetchSlots = useCallback(
     async (startDate: string, endDate: string) => {
@@ -85,6 +87,7 @@ export default function InstructorAvailabilityCalendar({
         onSlotSelect={handleSlotSelect}
         language={language}
         isFreeTrial={isFreeTrial}
+        bookingDeadline={bookingDeadline}
       />
     </div>
   );

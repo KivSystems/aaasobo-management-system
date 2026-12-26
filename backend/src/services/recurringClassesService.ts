@@ -16,6 +16,11 @@ import {
   NO_CLASS_EVENT_NAME,
   REBOOKABLE_NO_CLASS_EVENT_NAME,
 } from "../utils/commonUtils";
+import {
+  getMonthlySelectionMonths,
+  lockMonthlyClassSubscription,
+  reserveMonthlyClasses,
+} from "./monthlyClassSelectionService";
 import { getSchedulesByEventNameAndDate } from "./scheduleService";
 
 interface CreateRegularClassParams {
@@ -117,15 +122,33 @@ function getRecurringClassTerminationCutoff(endDate: Date): Date {
   );
 }
 
+async function getConfirmedMonthlyDates(
+  tx: Prisma.TransactionClient,
+  subscriptionId: number,
+) {
+  const records = await tx.monthlyClassSelection.findMany({
+    where: { subscriptionId },
+    select: { selectedDates: true, shortageDates: true },
+  });
+  return records.flatMap(({ selectedDates, shortageDates }) => [
+    ...selectedDates,
+    ...shortageDates,
+  ]);
+}
+
 export async function terminateRecurringClass(
   tx: Prisma.TransactionClient,
   recurringClassId: number,
   endDate: Date,
   deletionCutoff = getRecurringClassTerminationCutoff(endDate),
+  preserveConfirmedMonthlyClasses = false,
 ): Promise<RecurringClass> {
   const existing = await tx.recurringClass.findUniqueOrThrow({
     where: { id: recurringClassId },
   });
+  if (existing.subscriptionId) {
+    await lockMonthlyClassSubscription(tx, existing.subscriptionId);
+  }
   const terminatedRecurringClass = await tx.recurringClass.update({
     where: { id: recurringClassId },
     data: {
@@ -134,11 +157,19 @@ export async function terminateRecurringClass(
     },
   });
 
-  // Delete future classes
+  const preservedDates =
+    preserveConfirmedMonthlyClasses && existing.subscriptionId
+      ? await getConfirmedMonthlyDates(tx, existing.subscriptionId)
+      : [];
+
+  // Keep already confirmed monthly bookings and their cancellation records on the old slot.
   await tx.class.deleteMany({
     where: {
       recurringClassId,
-      dateTime: { gte: deletionCutoff },
+      dateTime: {
+        gte: deletionCutoff,
+        notIn: preservedDates,
+      },
     },
   });
   // ClassAttendance records will be cascade deleted automatically
@@ -205,6 +236,7 @@ async function createRecurringClass(
 
   const subscription = await tx.subscription.findUnique({
     where: { id: subscriptionId },
+    include: { plan: true },
   });
   if (!subscription || subscription.customerId !== customerId)
     throw new Error("Regular class not found");
@@ -264,6 +296,13 @@ async function createRecurringClass(
       childrenId: childId,
     })),
   });
+
+  if (subscription.plan.twiceMonthly) {
+    for (const month of getMonthlySelectionMonths(new Date())) {
+      await reserveMonthlyClasses(tx, subscription.id, month);
+    }
+    return { recurringClass, createdClasses: [] };
+  }
 
   const endDate = generationEnd ?? getClassGenerationEnd(firstOccurrence);
 
@@ -355,17 +394,21 @@ async function planClassDates(
 ) {
   const dates = await filterNoClassDates(tx, createWeeklyDates(start, end));
   if (!dates.length) return [];
-  const [conflicts, absences, closures] = await Promise.all([
+  const [conflicts, absences, programSlots, closures] = await Promise.all([
     tx.class.findMany({
       where: {
         instructorId,
         dateTime: { in: dates },
-        status: { in: ["booked", "rebooked", "completed"] },
+        status: { in: ["booked", "rebooked", "completed", "reservedMonthly"] },
         id: { notIn: removedIds },
       },
     }),
     tx.instructorAbsence.findMany({
       where: { instructorId, absentAt: { in: dates } },
+    }),
+    tx.instructorProgramSlot.findMany({
+      where: { instructorId, dateTime: { in: dates } },
+      select: { dateTime: true },
     }),
     getSchedulesByEventNameAndDate(
       REBOOKABLE_NO_CLASS_EVENT_NAME,
@@ -374,6 +417,9 @@ async function planClassDates(
       tx,
     ),
   ]);
+  if (programSlots.length > 0) {
+    throw new Error("Instructor is not available at the requested time slot");
+  }
   return dates.map((dateTime) => ({
     dateTime,
     status:
@@ -436,6 +482,7 @@ export const getRegularClassesBySubscriptionId = async (
     where: whereCondition,
     include: {
       instructor: { omit: { password: true } },
+      subscription: { select: { customerId: true } },
       recurringClassAttendance: { include: { children: true } },
     },
     orderBy: [{ startAt: "asc" }, { endAt: "asc" }],
@@ -447,10 +494,14 @@ export const getRegularClassesBySubscriptionId = async (
       startAt,
       instructorId,
       instructor,
-      recurringClassAttendance,
+      recurringClassAttendance: attendees,
       endAt,
     } = recurringClass;
 
+    const recurringClassAttendance = attendees.filter(
+      ({ children }) =>
+        children.customerId === recurringClass.subscription?.customerId,
+    );
     const childrenIds = recurringClassAttendance.map(
       (attendance) => attendance.childrenId,
     );
@@ -460,6 +511,7 @@ export const getRegularClassesBySubscriptionId = async (
 
     return {
       id,
+      isGroup: recurringClass.isGroup,
       dateTime: startAt,
       instructorId,
       instructor,
@@ -501,7 +553,7 @@ async function prepareRegularClassChange(
     throw new Error("Only Asia/Tokyo timezone is supported");
   const existing = await tx.recurringClass.findUnique({
     where: { id: recurringClassId },
-    include: { subscription: true },
+    include: { subscription: { include: { plan: true } } },
   });
   if (
     !existing ||
@@ -509,6 +561,8 @@ async function prepareRegularClassChange(
     existing.subscription.customerId !== customerId
   )
     throw new Error("Regular class not found");
+  if (existing.isGroup)
+    throw new Error("Group regular classes require staff coordination");
   if (existing.subscription.endAt)
     throw new Error("Subscription no longer accepts regular classes");
   if (existing.endAt) throw new Error("Regular class not found");
@@ -563,21 +617,24 @@ async function prepareRegularClassChange(
   const cutoff = getRecurringClassTerminationCutoff(
     getJstDateAtUtcMidnight(firstOccurrence),
   );
+  const twiceMonthly = existing.subscription.plan.twiceMonthly;
+  const preservedDates = twiceMonthly
+    ? await getConfirmedMonthlyDates(tx, existing.subscription.id)
+    : [];
   const removedClasses = rows.filter(
-    (c) => c.recurringClassId === recurringClassId && c.dateTime! >= cutoff,
+    (c) =>
+      c.recurringClassId === recurringClassId &&
+      c.dateTime! >= cutoff &&
+      !preservedDates.some((date) => date.getTime() === c.dateTime?.getTime()),
   );
   const removedIds = removedClasses.map((c) => c.id);
   const end = getClassGenerationEnd(
     firstOccurrence,
     removedClasses.map((c) => c.dateTime!),
   );
-  const planned = await planClassDates(
-    tx,
-    instructorId,
-    firstOccurrence,
-    end,
-    removedIds,
-  );
+  const planned = twiceMonthly
+    ? []
+    : await planClassDates(tx, instructorId, firstOccurrence, end, removedIds);
   const instructor = await tx.instructor.findUniqueOrThrow({
     where: { id: instructorId },
   });
@@ -680,6 +737,7 @@ export const updateRegularClass = async (
       params.recurringClassId,
       prepared.firstOccurrence,
       prepared.deletionCutoff,
+      prepared.existing.subscription?.plan.twiceMonthly,
     );
     const { recurringClass: newRecurringClass, createdClasses } =
       await createRecurringClass(
@@ -737,7 +795,10 @@ export const getValidRecurringClasses = async (
   try {
     const recurringClasses = await tx.recurringClass.findMany({
       where: { OR: [{ endAt: { gte: date } }, { endAt: null }] },
-      include: { subscription: true, recurringClassAttendance: true },
+      include: {
+        subscription: { include: { plan: true } },
+        recurringClassAttendance: true,
+      },
     });
 
     return recurringClasses;

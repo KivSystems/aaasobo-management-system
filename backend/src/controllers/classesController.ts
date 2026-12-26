@@ -1,3 +1,4 @@
+import { reserveMonthlyClasses } from "../services/monthlyClassSelectionService";
 import { classChangeActorFromUser } from "../services/classChangeHistoryService";
 import { Prisma, Status } from "@prisma/client";
 import { Request, Response } from "express";
@@ -14,7 +15,10 @@ import {
   getClassToRebook,
   getExcludedClasses,
   InstructorUnavailableError,
+  ClassCancellationConflictError,
   rebookClass,
+  bookWithMakeupCredit,
+  MakeupBookingError,
   updateClass,
   cancelClassByAdmin,
   cancelClassByInstructor,
@@ -27,6 +31,7 @@ import {
 import type {
   ClassIdParams,
   RebookClassRequest,
+  BookWithMakeupCreditRequest,
   CreateClassesForMonthRequest,
   CheckDoubleBookingRequest,
   CheckChildConflictsRequest,
@@ -79,6 +84,7 @@ function getJstRecurringParts(date: Date): { weekday: number; time: string } {
 async function authorizeClass(
   req: RequestWithParams<ClassIdParams>,
   res: Response,
+  allowGroupParticipant = false,
 ) {
   const target = await prisma.class.findUnique({
     where: { id: req.params.id },
@@ -88,11 +94,26 @@ async function authorizeClass(
     return null;
   }
   const user = req.user;
+  const canAccessAsParticipant =
+    user?.userType === "customer" &&
+    allowGroupParticipant &&
+    target.isGroup &&
+    Boolean(
+      await prisma.classAttendance.findFirst({
+        where: {
+          classId: target.id,
+          children: { customerId: Number(user.id) },
+        },
+        select: { childrenId: true },
+      }),
+    );
   if (
     !user ||
     (user.userType !== "admin" &&
       (user.userType === "customer"
-        ? target.customerId !== Number(user.id)
+        ? target.isGroup && allowGroupParticipant
+          ? !canAccessAsParticipant
+          : target.customerId !== Number(user.id)
         : target.instructorId !== Number(user.id)))
   ) {
     res.sendStatus(403);
@@ -180,6 +201,7 @@ export const getClassesByCustomerIdController = async (
         rebookableUntil,
         updatedAt,
         classCode,
+        isGroup,
       } = eachClass;
 
       return {
@@ -211,6 +233,7 @@ export const getClassesByCustomerIdController = async (
         rebookableUntil,
         updatedAt,
         classCode,
+        isGroup,
       };
     });
 
@@ -235,6 +258,7 @@ export type NewClassToRebookType = {
 };
 
 type ClassToRebook = {
+  subscriptionId?: number | null;
   status: Status;
   recurringClassId?: number | null;
   rebookableUntil: Date;
@@ -265,11 +289,14 @@ export const rebookClassController = async (
   const { dateTime, instructorId, customerId, childrenIds } = req.body;
 
   try {
-    const authorizedClass = await authorizeClass(req, res);
+    const authorizedClass = await authorizeClass(req, res, true);
     if (!authorizedClass) return;
     if (
-      customerId !== authorizedClass.customerId ||
-      !(await childrenBelongToCustomer(childrenIds, customerId))
+      authorizedClass.isGroup
+        ? req.user?.userType === "customer" &&
+          Number(req.user.id) !== customerId
+        : customerId !== authorizedClass.customerId ||
+          !(await childrenBelongToCustomer(childrenIds, customerId))
     )
       return res.sendStatus(403);
     const classToRebook = await getRebookTargetClass(classId);
@@ -278,7 +305,7 @@ export const rebookClassController = async (
       classToRebook,
       dateTime,
       instructorId,
-      customerId,
+      customerId: authorizedClass.customerId,
       subscription,
     });
 
@@ -378,6 +405,62 @@ export const rebookClassController = async (
   }
 };
 
+export const bookWithMakeupCreditController = async (
+  req: RequestWith<ClassIdParams, BookWithMakeupCreditRequest>,
+  res: Response,
+) => {
+  const { customerId, dateTime, instructorId, childrenIds, requestId } =
+    req.body;
+  if (
+    !req.user ||
+    (req.user.userType !== "admin" && Number(req.user.id) !== customerId)
+  ) {
+    return res.sendStatus(403);
+  }
+
+  try {
+    const newClass = await bookWithMakeupCredit({
+      grantId: req.params.id,
+      customerId,
+      dateTime: new Date(dateTime),
+      instructorId,
+      childrenIds,
+      requestId,
+      actor: classChangeActorFromUser(req.user),
+    });
+    if (newClass) {
+      await notifySameDayRebookIfNeeded({
+        newClass,
+        dateTime,
+        childrenIds: [...new Set(childrenIds)],
+        instructorId,
+      });
+    }
+    return res.sendStatus(201);
+  } catch (error) {
+    if (error instanceof InstructorUnavailableError) {
+      return res.status(400).json({ errorType: "instructor unavailable" });
+    }
+    if (error instanceof MakeupBookingError) {
+      if (error.message === "past rebooking deadline")
+        return res.status(403).json({ errorType: error.message });
+      if (error.message === "no subscription")
+        return res.status(404).json({ errorType: error.message });
+      return res.status(400).json({ errorType: error.message });
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === "P2002")
+        return res.status(400).json({ errorType: "instructor conflict" });
+      if (error.code === "P2034" || error.code === "P2028")
+        return res
+          .status(409)
+          .json({ errorType: "likely instructor conflict" });
+    }
+    console.error("Error booking with a makeup credit", error);
+    return res.sendStatus(500);
+  }
+};
+
 const getRebookTargetClass = async (
   classId: number,
 ): Promise<ClassToRebook> => {
@@ -402,6 +485,7 @@ const getRebookTargetClass = async (
 
   return {
     status: status as Status,
+    subscriptionId: classToRebook.subscriptionId,
     recurringClassId: classToRebook.recurringClassId,
     rebookableUntil: rebookableUntil as Date,
     classCode: classCode as string,
@@ -412,14 +496,17 @@ const getRebookTargetClass = async (
 const getSubscriptionForRebook = async (classToRebook: ClassToRebook) => {
   if (classToRebook.isFreeTrial) return null;
   const recurringClassId = classToRebook.recurringClassId;
-  if (recurringClassId == null) {
+  if (recurringClassId == null && !classToRebook.classCode.startsWith("mc-")) {
     throwRebookError(400, "invalid class data");
   }
-
-  const ensuredRecurringClassId = recurringClassId as number;
-  const subscription = await getSubscriptionByRecurringClassId(
-    ensuredRecurringClassId,
-  );
+  const subscription =
+    recurringClassId != null
+      ? await getSubscriptionByRecurringClassId(recurringClassId)
+      : classToRebook.subscriptionId
+        ? await prisma.subscription.findUnique({
+            where: { id: classToRebook.subscriptionId },
+          })
+        : null;
   const ensuredSubscription =
     subscription ?? throwRebookError(404, "no subscription");
 
@@ -472,7 +559,7 @@ const buildRebookClass = ({
     const ensuredSubscription =
       subscription ?? throwRebookError(404, "no subscription");
     newClass.subscriptionId = ensuredSubscription.id;
-    newClass.recurringClassId = classToRebook.recurringClassId!;
+    newClass.recurringClassId = classToRebook.recurringClassId ?? undefined;
   }
 
   return newClass;
@@ -494,9 +581,17 @@ const notifySameDayRebookIfNeeded = async ({
   if (!isSameDay) return;
 
   try {
+    const attendingChildrenIds = newClass.isGroup
+      ? (
+          await prisma.classAttendance.findMany({
+            where: { classId: newClass.id },
+            select: { childrenId: true },
+          })
+        ).map(({ childrenId }) => childrenId)
+      : childrenIds;
     const [instructor, children] = await Promise.all([
       getInstructorContactById(newClass.instructorId!),
-      getChildrenNamesByIds(childrenIds),
+      getChildrenNamesByIds(attendingChildrenIds),
     ]);
 
     if (!instructor || !children) {
@@ -569,7 +664,7 @@ export const cancelClassController = async (
   const classId = req.params.id;
 
   try {
-    const authorizedClass = await authorizeClass(req, res);
+    const authorizedClass = await authorizeClass(req, res, true);
     if (!authorizedClass) return;
     if (
       req.user?.userType === "customer" &&
@@ -585,6 +680,10 @@ export const cancelClassController = async (
     await cancelClassById(classId, classChangeActorFromUser(req.user));
     res.sendStatus(200);
   } catch (error) {
+    if (error instanceof ClassCancellationConflictError)
+      return res
+        .status(409)
+        .json({ message: "This group class was already changed" });
     console.error("Error canceling a class", {
       error,
       context: {
@@ -643,6 +742,14 @@ export const createClassesForMonthController = async (
           tx,
         );
 
+        const programSlots = await tx.instructorProgramSlot.findMany({
+          where: {
+            instructorId: { in: instructorIds },
+            dateTime: { gte: firstDateOfMonth, lt: until },
+          },
+          select: { instructorId: true, dateTime: true },
+        });
+
         // Get no classes
         const noClasses = await getSchedulesByEventNameAndDate(
           NO_CLASS_EVENT_NAME,
@@ -666,6 +773,12 @@ export const createClassesForMonthController = async (
               `${cls.instructorId}-${new Date(cls.dateTime!).toISOString()}`,
           ),
         );
+
+        for (const slot of programSlots) {
+          existingSet.add(
+            `${slot.instructorId}-${slot.dateTime.toISOString()}`,
+          );
+        }
 
         const absenceSet = new Set(
           instructorAbsences.map(
@@ -702,7 +815,8 @@ export const createClassesForMonthController = async (
               instructorId === null ||
               startAt === null ||
               subscriptionId == null ||
-              subscription === null
+              subscription === null ||
+              subscription.plan.twiceMonthly
             ) {
               return;
             }
@@ -756,6 +870,7 @@ export const createClassesForMonthController = async (
               subscriptionId,
               childrenIds,
               filtered,
+              recurringClass.isGroup,
             );
 
             // Cancel class due to instructor absence or rebookable no class
@@ -784,6 +899,23 @@ export const createClassesForMonthController = async (
             );
           }),
         );
+
+        const monthlySubscriptionIds = [
+          ...new Set(
+            recurringClasses
+              .filter(
+                (recurringClass) =>
+                  recurringClass.subscription?.plan.twiceMonthly,
+              )
+              .map((recurringClass) => recurringClass.subscription!.id),
+          ),
+        ];
+        const monthKey = toJstDateKey(firstDateOfMonth).slice(0, 7);
+        for (const subscriptionId of monthlySubscriptionIds.sort(
+          (a, b) => a - b,
+        )) {
+          await reserveMonthlyClasses(tx, subscriptionId, monthKey);
+        }
 
         return recurringClasses;
       },
@@ -864,11 +996,20 @@ export const cancelClassesController = async (
   try {
     const targets = await prisma.class.findMany({
       where: { id: { in: classIds } },
+      include: {
+        classAttendance: {
+          where: { children: { customerId: Number(req.user?.id) } },
+        },
+      },
     });
     if (targets.length !== new Set(classIds).size) return res.sendStatus(404);
     if (
       req.user?.userType !== "admin" &&
-      targets.some((target) => target.customerId !== Number(req.user?.id))
+      targets.some((target) =>
+        target.isGroup
+          ? target.classAttendance.length === 0
+          : target.customerId !== Number(req.user?.id),
+      )
     )
       return res.sendStatus(403);
     if (
@@ -889,6 +1030,10 @@ export const cancelClassesController = async (
 
     res.sendStatus(200);
   } catch (error) {
+    if (error instanceof ClassCancellationConflictError)
+      return res
+        .status(409)
+        .json({ message: "This group class was already changed" });
     console.error("Error canceling classes", {
       error,
       context: {
@@ -910,6 +1055,7 @@ export const updateAttendanceController = async (
   try {
     const authorizedClass = await authorizeClass(req, res);
     if (!authorizedClass) return;
+    if (authorizedClass.isGroup) return res.sendStatus(409);
     if (
       !(await childrenBelongToCustomer(childrenIds, authorizedClass.customerId))
     )

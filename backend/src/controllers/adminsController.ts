@@ -840,8 +840,14 @@ export const getAllPlansController = async (_: Request, res: Response) => {
 
     // Transform the data structure.
     const data = plans.map((plan, number) => {
-      const { id, name, weeklyClassTimes, description, englishBackground } =
-        plan;
+      const {
+        id,
+        name,
+        weeklyClassTimes,
+        twiceMonthly,
+        description,
+        englishBackground,
+      } = plan;
       const [planNameJpn, planNameEng] = name.split(" / ");
       return {
         No: number + 1,
@@ -850,7 +856,7 @@ export const getAllPlansController = async (_: Request, res: Response) => {
         "Plan (English)": planNameEng,
         English:
           ENGLISH_BACKGROUND_LABELS[englishBackground as EnglishBackground],
-        "Weekly Class Times": weeklyClassTimes,
+        "Weekly Class Times": twiceMonthly ? "月2回" : weeklyClassTimes,
         Description: description,
       };
     });
@@ -870,6 +876,7 @@ export const registerPlanController = async (
     planNameEng,
     planNameJpn,
     weeklyClassTimes,
+    twiceMonthly,
     description,
     englishBackground,
   } = req.body;
@@ -882,7 +889,8 @@ export const registerPlanController = async (
   try {
     await registerPlan({
       name,
-      weeklyClassTimes,
+      weeklyClassTimes: twiceMonthly ? 1 : weeklyClassTimes,
+      twiceMonthly,
       description,
       englishBackground: englishBackgroundNum,
     });

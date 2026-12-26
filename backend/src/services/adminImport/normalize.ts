@@ -75,6 +75,7 @@ interface PlanRow {
   name: string;
   description: string;
   weekly_class_times: string;
+  twice_monthly?: string;
   english_background: string;
   termination_at: string;
 }
@@ -154,6 +155,7 @@ interface RecurringClassRow {
   instructor_ref: string;
   start_at: string;
   end_at: string;
+  is_group: string;
 }
 
 interface RecurringClassAttendanceRow {
@@ -185,6 +187,7 @@ export const NORMALIZED_HEADERS = {
     "weekly_class_times",
     "english_background",
     "termination_at",
+    "twice_monthly",
   ],
   "customers.csv": [
     "customer_ref",
@@ -259,6 +262,7 @@ export const NORMALIZED_HEADERS = {
     "instructor_ref",
     "start_at",
     "end_at",
+    "is_group",
   ],
   "recurring_class_attendance.csv": ["recurring_class_ref", "child_ref"],
   "classes.csv": [
@@ -514,6 +518,17 @@ function normalizePlanPrice(planName: string): string {
 }
 
 function buildPlanFromRaw(planRef: string, planName: string): PlanRow {
+  if (/月\s*2\s*回/.test(planName.normalize("NFKC"))) {
+    return {
+      plan_ref: planRef,
+      name: "月1,880円プラン / 1,880 yen/month Plan",
+      description: "Two 25-minute classes per month",
+      weekly_class_times: "1",
+      twice_monthly: "true",
+      english_background: "0",
+      termination_at: "",
+    };
+  }
   const defaultPlan = DEFAULT_PLAN_DEFINITIONS.find((plan) =>
     normalizePlanPrice(planName).includes(plan.price),
   );
@@ -881,6 +896,7 @@ function toRecordSet(
                 row.startTime,
               ),
               end_at: options.recurringClasses.endAt ?? "",
+              is_group: "",
             });
             recurringClassAttendance.push(
               ...rowChildren.map((child) => ({

@@ -106,6 +106,11 @@ export default function UpcomingClasses({
 
               <div className={`${styles.item} ${styles["item--children"]}`}>
                 <p>{eachClass.attendingChildren.join(", ")}</p>
+                {eachClass.isGroup && (
+                  <p className={styles.groupLabel}>
+                    {language === "ja" ? "グループクラス" : "Group class"}
+                  </p>
+                )}
               </div>
             </div>
           </div>

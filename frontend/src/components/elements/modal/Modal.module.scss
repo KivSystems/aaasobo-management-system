@@ -63,6 +63,16 @@
   height: 600px;
 }
 
+.monthlyBooking {
+  .modalContent {
+    width: 38rem;
+  }
+
+  .modalBody {
+    padding: 2.5rem clamp(1rem, 4vw, 2rem) 1.5rem;
+  }
+}
+
 .classDetail {
   .modalContent {
     width: 560px;

@@ -461,15 +461,18 @@ const RegisterForm = ({
             error={localMessages.planNameEng}
             onChange={() => clearErrorMessage("planNameEng")}
           />
+          <label>
+            <input type="checkbox" name="twiceMonthly" />
+            月2回クラス（毎月、受講日を2日選択）
+          </label>
           <InputField
             id="weeklyClassTimes"
             label="週ごとの授業回数"
             type="number"
             name="weeklyClassTimes"
             defaultValue={persistedValues.weeklyClassTimes}
-            placeholder="例: 2"
+            placeholder="例: 2（月2回の場合は入力不要）"
             icon={<CalendarIcon className={styles.icon} />}
-            inputRequired
             error={localMessages.weeklyClassTimes}
             onChange={() => clearErrorMessage("weeklyClassTimes")}
           />

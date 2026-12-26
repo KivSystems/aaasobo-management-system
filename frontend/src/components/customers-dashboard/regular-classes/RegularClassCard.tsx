@@ -80,12 +80,16 @@ function RegularClassCard({
               {recurringClass.instructor?.nickname ||
                 (language === "ja" ? "講師未設定" : "Unknown Instructor")}
             </div>
+            {recurringClass.isGroup && (
+              <p>{language === "ja" ? "グループクラス" : "Group class"}</p>
+            )}
             <div className={styles.scheduleTime}>
               {day} {startTime}-{endTime}
             </div>
           </div>
         </div>
-        {!isSelectable &&
+        {!recurringClass.isGroup &&
+          !isSelectable &&
           onEdit &&
           (userSessionType === "admin" || !customerTerminationAt) && (
             <button

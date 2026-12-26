@@ -129,6 +129,17 @@ export const updateSubscriptionToAddClassController = async (
       return res.status(404).json({ error: "SelectType URL not found." });
     }
 
+    if (plan.twiceMonthly !== subscription.plan.twiceMonthly) {
+      const scheduled = await prisma.recurringClass.count({
+        where: { subscriptionId: subscription.id, startAt: { not: null } },
+      });
+      if (scheduled) {
+        return res.status(409).json({
+          error:
+            "受講済み・登録済みクラスがある場合、月2回プランと週単位プランは切り替えできません。",
+        });
+      }
+    }
     if (times !== plan.weeklyClassTimes - subscription.plan.weeklyClassTimes) {
       return res
         .status(400)

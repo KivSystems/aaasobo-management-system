@@ -21,6 +21,7 @@ export const rebookClass = async (
     instructorId: number;
     customerId: number;
     childrenIds: number[];
+    requestId?: string;
   },
   cookie?: string,
 ): Promise<
@@ -32,10 +33,13 @@ export const rebookClass = async (
     let response;
     const method = "POST";
     const body = JSON.stringify(classData);
+    const backendEndpoint = classData.requestId
+      ? `/classes/makeup-credits/${classId}/book`
+      : `/classes/${classId}/rebook`;
 
     if (cookie) {
       // From server component
-      apiURL = `${BACKEND_ORIGIN}/classes/${classId}/rebook`;
+      apiURL = `${BACKEND_ORIGIN}${backendEndpoint}`;
       headers = { "Content-Type": "application/json", Cookie: cookie };
       response = await fetch(apiURL, {
         method,
@@ -45,7 +49,6 @@ export const rebookClass = async (
     } else {
       // From client component (via proxy)
       apiURL = `${process.env.NEXT_PUBLIC_FRONTEND_ORIGIN}/api/proxy`;
-      const backendEndpoint = `/classes/${classId}/rebook`;
       headers = {
         "Content-Type": "application/json",
         "backend-endpoint": backendEndpoint,

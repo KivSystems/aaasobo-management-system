@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { customerClassAccess } from "./classesService";
 import type { SchedulePreviewEvent } from "../../../shared/schemas/schedulePreview";
 
 export async function loadCalendarClasses(
@@ -6,11 +7,16 @@ export async function loadCalendarClasses(
   customerId: number,
 ) {
   const rows = await tx.class.findMany({
-    where: { customerId, dateTime: { not: null } },
+    where: {
+      ...customerClassAccess(customerId),
+      dateTime: { not: null },
+      status: { not: "reservedMonthly" },
+    },
     include: {
       instructor: true,
       recurringClass: true,
       classAttendance: {
+        where: { children: { customerId } },
         include: { children: true },
         orderBy: { childrenId: "asc" },
       },

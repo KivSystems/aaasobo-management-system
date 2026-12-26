@@ -107,6 +107,7 @@ export const registerPlan = async (userData: {
   planNameEng: string;
   planNameJpn: string;
   weeklyClassTimes: number;
+  twiceMonthly?: boolean;
   description: string;
   englishBackground: EnglishBackground;
   cookie: string;

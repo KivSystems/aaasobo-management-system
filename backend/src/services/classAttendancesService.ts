@@ -19,7 +19,7 @@ export const checkIfChildHasBookedClass = async (
       childrenId: childId,
       class: {
         status: {
-          in: ["booked", "rebooked"],
+          in: ["booked", "rebooked", "reservedMonthly"],
         },
       },
     },

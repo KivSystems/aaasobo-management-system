@@ -54,7 +54,11 @@ const ClassDetail = ({
     const isAfterPreviousDayDeadline = isPastPreviousDayDeadline(classDateTime);
 
     const confirmed = await confirmAlert(
-      CANCEL_CLASS_CONFIRM_MESSAGE[language],
+      classDetail.isGroup
+        ? language === "ja"
+          ? "グループクラスを参加者全員分キャンセルします。よろしいですか？"
+          : "Cancel this group class for everyone attending?"
+        : CANCEL_CLASS_CONFIRM_MESSAGE[language],
     );
     if (!confirmed) return;
 
@@ -92,6 +96,9 @@ const ClassDetail = ({
         instructorNickname={classDetail.instructorNickname}
       />
 
+      {classDetail.isGroup && (
+        <p>{language === "ja" ? "グループクラス" : "Group class"}</p>
+      )}
       <ClassDateTime
         compact
         classStart={classDetail.start}

@@ -60,6 +60,7 @@ function handleRegularClassError(error: unknown, res: Response): Response {
     "Regular class already exists at this time slot",
     "Start date must be at least one week from today",
     "Subscription no longer accepts regular classes",
+    "Group regular classes require staff coordination",
     "Regular class cannot start before subscription",
     "Regular class change cannot precede its start date",
   ];
@@ -185,7 +186,15 @@ export const getRegularClassByIdController = async (
     if (recurringClass.subscriptionId === null) return res.sendStatus(404);
     if (!(await authorizeSubscription(req, res, recurringClass.subscriptionId)))
       return;
-    res.status(200).json(recurringClass);
+    res.status(200).json({
+      ...recurringClass,
+      recurringClassAttendance:
+        req.user?.userType === "customer"
+          ? recurringClass.recurringClassAttendance.filter(
+              ({ children }) => children.customerId === Number(req.user?.id),
+            )
+          : recurringClass.recurringClassAttendance,
+    });
   } catch (error) {
     const err =
       error instanceof Error ? error : new Error("An unknown error occurred");
