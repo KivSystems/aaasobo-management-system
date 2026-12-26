@@ -90,6 +90,7 @@ model Class {
   dateTime         DateTime?
   status           Status
   canceledAt       DateTime?
+  canceledChildIds Int[]             @default([])
   subscriptionId   Int?
   rebookableUntil  DateTime?
   classCode        String
@@ -132,6 +133,7 @@ model Plan {
   name              String
   description       String
   weeklyClassTimes  Int
+  twiceMonthly      Boolean        @default(false)
   createdAt         DateTime       @default(now())
   terminationAt     DateTime?
   updatedAt         DateTime       @default(now()) @updatedAt
@@ -159,6 +161,7 @@ model Subscription {
 }
 
 model RecurringClass {
+  monthWeeks               Int[]                      @default([])
   previousRecurringClassId Int?                       @unique
   previousRecurringClass   RecurringClass?            @relation("RecurringClassVersions", fields: [previousRecurringClassId], references: [id], onDelete: SetNull)
   nextRecurringClass       RecurringClass?            @relation("RecurringClassVersions")
@@ -361,4 +364,12 @@ model ClassChangeOutbox {
   id        Int                @id @default(autoincrement())
   historyId Int                @unique
   history   ClassChangeHistory @relation(fields: [historyId], references: [id], onDelete: Restrict)
+}
+
+model SpreadsheetClassChange {
+  requestId String   @id
+  adminId   Int
+  input     Json
+  result    Json
+  appliedAt DateTime @default(now())
 }

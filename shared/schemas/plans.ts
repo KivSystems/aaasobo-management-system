@@ -10,6 +10,7 @@ export const PlanResponse = z.object({
   plan: z.object({
     id: z.number().describe("Plan ID"),
     name: z.string().describe("Plan name"),
+    twiceMonthly: z.boolean().optional(),
     weeklyClassTimes: z.number().describe("Number of weekly class times"),
     description: z.string().describe("Plan description"),
     englishBackground: z.number().describe("English background requirement"),

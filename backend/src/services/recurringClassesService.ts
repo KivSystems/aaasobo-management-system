@@ -17,6 +17,23 @@ import {
   REBOOKABLE_NO_CLASS_EVENT_NAME,
 } from "../utils/commonUtils";
 import { getSchedulesByEventNameAndDate } from "./scheduleService";
+import {
+  classOccurrenceDates,
+  nextClassOccurrence,
+} from "../utils/classRecurrence";
+
+function scheduleWeeks(
+  twiceMonthly: boolean,
+  requested?: number[],
+  existing: number[] = [],
+) {
+  const weeks = requested ?? existing;
+  if (twiceMonthly && weeks.length !== 2)
+    throw new Error("Choose two weeks for this plan");
+  if (!twiceMonthly && weeks.length)
+    throw new Error("This plan has a weekly schedule");
+  return [...weeks].sort((a, b) => a - b);
+}
 
 interface CreateRegularClassParams {
   instructorId: number;
@@ -27,6 +44,7 @@ interface CreateRegularClassParams {
   subscriptionId: number;
   startDate: string;
   timezone: string;
+  monthWeeks?: number[];
 }
 
 interface UpdateRegularClassParams
@@ -36,9 +54,7 @@ interface UpdateRegularClassParams
 }
 
 export const createRegularClass = async (params: CreateRegularClassParams) => {
-  return await prisma.$transaction(async (tx) => {
-    return await createRecurringClass(tx, params);
-  });
+  return serializableTransaction((tx) => createRecurringClass(tx, params));
 };
 
 // Simple recurring class creation for subscription setup
@@ -87,21 +103,10 @@ async function conflictingRegularClassExists(
   startTime: string,
   startDate: Date,
   excludeId = -1,
+  monthWeeks: number[] = [],
 ): Promise<boolean> {
   const hasConflict = await loadRecurringClassConflictChecker(tx, instructorId);
-  return hasConflict(weekday, startTime, startDate, excludeId);
-}
-
-function createWeeklyDates(start: Date, end: Date): Date[] {
-  const dates = [];
-  const current = new Date(start);
-
-  while (current < end) {
-    dates.push(new Date(current));
-    current.setUTCDate(current.getUTCDate() + 7); // Weekly recurrence
-  }
-
-  return dates;
+  return hasConflict(weekday, startTime, startDate, excludeId, monthWeeks);
 }
 
 function getRecurringClassTerminationCutoff(endDate: Date): Date {
@@ -205,12 +210,26 @@ async function createRecurringClass(
 
   const subscription = await tx.subscription.findUnique({
     where: { id: subscriptionId },
+    include: { plan: true },
   });
   if (!subscription || subscription.customerId !== customerId)
     throw new Error("Regular class not found");
   if (subscription.endAt)
     throw new Error("Subscription no longer accepts regular classes");
 
+  const monthWeeks = scheduleWeeks(
+    subscription.plan.twiceMonthly,
+    params.monthWeeks,
+  );
+  if (
+    subscription.plan.twiceMonthly &&
+    !previousRecurringClassId &&
+    (await tx.recurringClass.count({
+      where: { subscriptionId, startAt: { not: null }, endAt: null },
+    }))
+  ) {
+    throw new Error("This plan already has a regular schedule");
+  }
   const startDateObj = new Date(startDate);
 
   // Check if instructor is available
@@ -227,10 +246,9 @@ async function createRecurringClass(
   }
 
   // Calculate first occurrence for startAt
-  const firstOccurrence = getNextWeekdayOccurrence(
-    startDateObj,
-    weekday,
-    startTime,
+  const firstOccurrence = nextClassOccurrence(
+    getNextWeekdayOccurrence(startDateObj, weekday, startTime),
+    monthWeeks,
   );
   if (firstOccurrence < subscription.startAt)
     throw new Error("Regular class cannot start before subscription");
@@ -242,6 +260,8 @@ async function createRecurringClass(
     weekday,
     startTime,
     firstOccurrence,
+    previousRecurringClassId,
+    monthWeeks,
   );
 
   if (hasConflict) {
@@ -255,6 +275,7 @@ async function createRecurringClass(
       startAt: firstOccurrence,
       endAt: null,
       previousRecurringClassId,
+      monthWeeks,
     },
   });
 
@@ -295,6 +316,7 @@ async function createClassesUntil(
     recurringClass.instructorId,
     recurringClass.startAt,
     endDate,
+    recurringClass.monthWeeks,
   );
   if (planned.length === 0) return [];
   const createdClasses = await tx.class.createManyAndReturn({
@@ -351,9 +373,13 @@ async function planClassDates(
   instructorId: number,
   start: Date,
   end: Date,
+  monthWeeks: number[],
   removedIds: number[] = [],
 ) {
-  const dates = await filterNoClassDates(tx, createWeeklyDates(start, end));
+  const dates = await filterNoClassDates(
+    tx,
+    classOccurrenceDates(start, end, monthWeeks),
+  );
   if (!dates.length) return [];
   const [conflicts, absences, closures] = await Promise.all([
     tx.class.findMany({
@@ -460,6 +486,7 @@ export const getRegularClassesBySubscriptionId = async (
 
     return {
       id,
+      monthWeeks: recurringClass.monthWeeks,
       dateTime: startAt,
       instructorId,
       instructor,
@@ -501,7 +528,7 @@ async function prepareRegularClassChange(
     throw new Error("Only Asia/Tokyo timezone is supported");
   const existing = await tx.recurringClass.findUnique({
     where: { id: recurringClassId },
-    include: { subscription: true },
+    include: { subscription: { include: { plan: true } } },
   });
   if (
     !existing ||
@@ -512,6 +539,11 @@ async function prepareRegularClassChange(
   if (existing.subscription.endAt)
     throw new Error("Subscription no longer accepts regular classes");
   if (existing.endAt) throw new Error("Regular class not found");
+  const monthWeeks = scheduleWeeks(
+    existing.subscription.plan.twiceMonthly,
+    params.monthWeeks,
+    existing.monthWeeks,
+  );
   const children = await tx.child.findMany({
     where: { id: { in: childrenIds }, customerId },
     orderBy: { id: "asc" },
@@ -524,10 +556,9 @@ async function prepareRegularClassChange(
     startDateObj < nDaysLater(7, getJstDateAtUtcMidnight())
   )
     throw new Error("Start date must be at least one week from today");
-  const firstOccurrence = getNextWeekdayOccurrence(
-    startDateObj,
-    weekday,
-    startTime,
+  const firstOccurrence = nextClassOccurrence(
+    getNextWeekdayOccurrence(startDateObj, weekday, startTime),
+    monthWeeks,
   );
   if (firstOccurrence < existing.subscription.startAt)
     throw new Error("Regular class cannot start before subscription");
@@ -556,6 +587,7 @@ async function prepareRegularClassChange(
       startTime,
       firstOccurrence,
       recurringClassId,
+      monthWeeks,
     )
   )
     throw new Error("Regular class already exists at this time slot");
@@ -576,6 +608,7 @@ async function prepareRegularClassChange(
     instructorId,
     firstOccurrence,
     end,
+    monthWeeks,
     removedIds,
   );
   const instructor = await tx.instructor.findUniqueOrThrow({
@@ -606,6 +639,7 @@ async function prepareRegularClassChange(
     startDate,
     timezone,
     customerId,
+    monthWeeks,
     childrenIds: [...childrenIds].sort((a, b) => a - b),
   };
   const previewToken = createHash("sha256")
@@ -613,6 +647,7 @@ async function prepareRegularClassChange(
     .digest("hex");
   return {
     existing,
+    monthWeeks,
     subscriptionId: existing.subscription.id,
     firstOccurrence,
     generationEnd: end,
@@ -684,7 +719,13 @@ export const updateRegularClass = async (
     const { recurringClass: newRecurringClass, createdClasses } =
       await createRecurringClass(
         tx,
-        { ...params, subscriptionId: prepared.subscriptionId },
+        {
+          ...params,
+          monthWeeks: prepared.monthWeeks.length
+            ? prepared.monthWeeks
+            : undefined,
+          subscriptionId: prepared.subscriptionId,
+        },
         prepared.generationEnd,
         params.recurringClassId,
       );
@@ -710,6 +751,7 @@ export const updateRegularClass = async (
       type: "REGULAR_CLASS_CHANGED",
       before: {
         recurringClassId: before.id,
+        ...(before.monthWeeks.length && { monthWeeks: before.monthWeeks }),
         instructorId: before.instructorId,
         endAt: before.endAt?.toISOString() ?? null,
         children: beforeChildren,
@@ -718,6 +760,9 @@ export const updateRegularClass = async (
       },
       after: {
         recurringClassId: newRecurringClass.id,
+        ...(newRecurringClass.monthWeeks.length && {
+          monthWeeks: newRecurringClass.monthWeeks,
+        }),
         instructorId: newRecurringClass.instructorId,
         endAt: newRecurringClass.endAt?.toISOString() ?? null,
         children: afterChildren,

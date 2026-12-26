@@ -65,6 +65,7 @@ export const SubscriptionsResponse = z.object({
           .object({
             id: z.number().describe("Plan ID"),
             name: z.string().describe("Plan name"),
+            twiceMonthly: z.boolean().optional(),
             weeklyClassTimes: z.number().describe("Weekly class times"),
             description: z.string().describe("Plan description"),
             createdAt: z.iso.datetime().describe("Plan creation date"),
@@ -175,7 +176,7 @@ export const ChildProfilesResponse = z
     z.object({
       id: z.number().describe("Child ID"),
       name: z.string().describe("Child name"),
-      birthdate: z.iso.datetime().describe("Child birthdate"),
+      birthdate: z.iso.datetime().nullable().describe("Child birthdate"),
       personalInfo: z
         .string()
         .nullable()

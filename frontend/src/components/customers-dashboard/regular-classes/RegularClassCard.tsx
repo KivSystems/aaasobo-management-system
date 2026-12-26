@@ -154,6 +154,23 @@ function RegularClassCard({
           </span>
         </div>
 
+        {!!recurringClass.monthWeeks?.length && (
+          <div className={styles.detailItem}>
+            <span className={styles.text}>
+              {language === "ja"
+                ? "毎月 第" +
+                  recurringClass.monthWeeks.join("・") +
+                  "週（日本時間）"
+                : recurringClass.monthWeeks
+                    .map(
+                      (week) =>
+                        ["First", "Second", "Third", "Fourth"][week - 1],
+                    )
+                    .join(" and ") + " weeks each month (Japan time)"}
+            </span>
+          </div>
+        )}
+
         {recurringClass.endAt && (
           <div className={styles.detailItem}>
             <span className={styles.text}>

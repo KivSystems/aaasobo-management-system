@@ -14,6 +14,7 @@ import { useCustomerTimeZone } from "@/contexts/CustomerTimeZoneContext";
 interface InstructorScheduleProps {
   instructorId: number;
   effectiveDate: string;
+  twiceMonthly?: boolean;
   onSlotSelect: (
     weekday: number,
     startTime: string,
@@ -28,6 +29,7 @@ interface InstructorScheduleProps {
 export default function InstructorSchedule({
   instructorId,
   effectiveDate,
+  twiceMonthly,
   onSlotSelect,
   selectedWeekday,
   selectedStartTime,
@@ -58,8 +60,8 @@ export default function InstructorSchedule({
           instructorId,
           start,
           end,
-          true,
-          true,
+          !twiceMonthly,
+          !twiceMonthly,
         );
         const weekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
         setSlots(
@@ -93,7 +95,7 @@ export default function InstructorSchedule({
     if (instructorId) {
       fetchSchedule();
     }
-  }, [instructorId, effectiveDate, messages.scheduleLoadFailed]);
+  }, [instructorId, effectiveDate, twiceMonthly, messages.scheduleLoadFailed]);
 
   if (!timeZone) return null;
 

@@ -220,7 +220,7 @@ describe("POST /admins/import/normalize", () => {
     const plansCsv = response.body.files["plans.csv"] as string;
     expect(plansCsv).toContain("plan_ref,name,description,weekly_class_times");
     expect(plansCsv).toContain("1980円（週1回25分）");
-    expect(plansCsv).toContain("1480円（月2回25分）");
+    expect(plansCsv).toContain("月1,880円プラン / 1,880 yen/month Plan");
 
     const subscriptionsCsv = response.body.files["subscriptions.csv"] as string;
     expect(subscriptionsCsv).toContain(
@@ -291,7 +291,7 @@ describe("POST /admins/import/normalize", () => {
 
     const plansCsv = await zip.file("plans.csv")!.async("string");
     expect(plansCsv).toBe(
-      "plan_ref,name,description,weekly_class_times,english_background,termination_at",
+      "plan_ref,name,description,weekly_class_times,english_background,termination_at,twice_monthly",
     );
   });
 
@@ -341,6 +341,34 @@ describe("POST /admins/import/normalize", () => {
 });
 
 describe("POST /admins/import/execute", () => {
+  it("imports a twice-monthly plan only with a confirmed pair", async () => {
+    const cookie = await generateAuthCookie((await createAdmin()).id, "admin");
+    const files = buildMinimalNormalizedFiles();
+    files["plans.csv"] =
+      "plan_ref,name,description,weekly_class_times,english_background,termination_at,twice_monthly\nPL0001,Monthly,Monthly plan,1,0,,true\n";
+    const submit = async () =>
+      request(server)
+        .post("/admins/import/execute")
+        .set("Cookie", cookie)
+        .attach("file", await buildZipBuffer(files), {
+          filename: "pilot.zip",
+          contentType: "application/zip",
+        });
+    const invalid = await submit();
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ column: "month_weeks" }),
+      ]),
+    );
+    files["recurring_classes.csv"] =
+      "recurring_class_ref,subscription_ref,instructor_ref,start_at,end_at,month_weeks\nRC0001,SU0001,IN0001,2025-01-06T09:00:00+09:00,2025-12-31T09:00:00+09:00,1-3\n";
+    expect((await submit()).status).toBe(200);
+    expect((await prisma.plan.findFirstOrThrow()).twiceMonthly).toBe(true);
+    expect((await prisma.recurringClass.findFirstOrThrow()).monthWeeks).toEqual(
+      [1, 3],
+    );
+  });
   it("defines a clean-import policy for every application table", () => {
     const categorizedTables = [
       ...IMPORT_RESET_TABLES,

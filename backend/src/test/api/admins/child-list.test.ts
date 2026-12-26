@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import request from "supertest";
 import { server } from "../../../server";
+import { prisma } from "../../setup";
 import {
   createAdmin,
   createCustomer,
@@ -14,7 +15,13 @@ describe("GET /admins/child-list", () => {
     const authCookie = await generateAuthCookie(admin.id, "admin");
     const customer = await createCustomer();
     const child1 = await createChild(customer.id);
-    const child2 = await createChild(customer.id);
+    const child2 = await prisma.child.create({
+      data: {
+        customerId: customer.id,
+        name: "Imported child",
+        birthdate: null,
+      },
+    });
 
     const response = await request(server)
       .get("/admins/child-list")
@@ -37,7 +44,7 @@ describe("GET /admins/child-list", () => {
         Child: child2.name,
         "Customer ID": customer.id,
         Customer: customer.name,
-        Birthdate: child2.birthdate?.toISOString().split("T")[0],
+        Birthdate: "",
         "Personal Info": child2.personalInfo,
       },
     ]);

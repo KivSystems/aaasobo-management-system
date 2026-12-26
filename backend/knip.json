@@ -10,6 +10,7 @@
     "src/seed/dummy.ts",
     "src/seed/preview.ts",
     "src/seed/generateBetaImportFromRawSchedule.ts",
+    "src/seed/preparePilotImport.ts",
     "src/seed/generateNormalizedImportFixture.ts",
     "src/seed/generateIncrementalImportFixture.ts",
     "src/scripts/inspectEmail.ts"

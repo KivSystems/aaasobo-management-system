@@ -758,8 +758,8 @@ export const getAllChildrenController = async (_: Request, res: Response) => {
 
     // Transform the data structure.
     const data = children.map((child, number) => {
-      let { id, name, customer, birthdate, personalInfo } = child;
-      let displayedBirthdate = birthdate?.toISOString().slice(0, 10);
+      const { id, name, customer, birthdate, personalInfo } = child;
+      const displayedBirthdate = birthdate?.toISOString().slice(0, 10) ?? "";
 
       return {
         No: number + 1,

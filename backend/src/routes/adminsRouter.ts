@@ -1,3 +1,15 @@
+import { z } from "zod";
+import {
+  SpreadsheetClassChange,
+  SpreadsheetChangeBatch,
+  type SpreadsheetChangeResult,
+} from "../../../shared/schemas/spreadsheetClassChanges";
+import {
+  applySpreadsheetChange,
+  searchSpreadsheetCustomers,
+  spreadsheetClassOptions,
+  spreadsheetChangeError,
+} from "../services/spreadsheetClassChangeService";
 import { listClassChangeHistory } from "../services/classChangeHistoryService";
 import express, { RequestHandler } from "express";
 import {
@@ -1191,6 +1203,93 @@ const validatedRouteConfigs = {
 } as const;
 
 export const adminsRouter = express.Router();
+const spreadsheetQuery = z.union([
+  z.object({ customerId: z.coerce.number().int().positive() }),
+  z.object({
+    classes: z
+      .string()
+      .regex(/^\d+(,\d+)*$/)
+      .transform((value) => value.split(",").map(Number))
+      .pipe(z.array(z.number().int().positive()).max(100)),
+  }),
+  z.object({ q: z.string().trim().max(120) }),
+]);
+
+adminsRouter.get(
+  "/spreadsheet-class-changes",
+  verifyAuthentication(AUTH_ROLES.A),
+  async (req, res, next) => {
+    const parsed = spreadsheetQuery.safeParse(req.query);
+    if (!parsed.success)
+      return res.status(400).json({ message: "検索条件を確認してください。" });
+    try {
+      const scope = parsed.data;
+      if ("q" in scope) {
+        res.json({ customers: await searchSpreadsheetCustomers(scope.q) });
+      } else {
+        res.json(
+          await spreadsheetClassOptions(
+            "classes" in scope ? { classIds: scope.classes } : scope,
+          ),
+        );
+      }
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+function spreadsheetAdminId(req: express.Request) {
+  return Number((req as express.Request & { user: { id: string } }).user.id);
+}
+
+adminsRouter.post(
+  "/spreadsheet-class-changes",
+  verifyAuthentication(AUTH_ROLES.A),
+  async (req, res, next) => {
+    const parsed = SpreadsheetClassChange.safeParse(req.body);
+    if (!parsed.success)
+      return res.status(400).json({ message: "入力内容を確認してください。" });
+    try {
+      res.json(
+        await applySpreadsheetChange(spreadsheetAdminId(req), parsed.data),
+      );
+    } catch (error) {
+      const message = spreadsheetChangeError(error);
+      if (message) return res.status(409).json({ message });
+      next(error);
+    }
+  },
+);
+
+adminsRouter.post(
+  "/spreadsheet-class-changes/batch",
+  verifyAuthentication(AUTH_ROLES.A),
+  async (req, res) => {
+    const parsed = SpreadsheetChangeBatch.safeParse(req.body);
+    if (!parsed.success)
+      return res.status(400).json({ message: "入力内容を確認してください。" });
+    const adminId = spreadsheetAdminId(req);
+    const results: SpreadsheetChangeResult[] = [];
+    for (const change of parsed.data) {
+      try {
+        await applySpreadsheetChange(adminId, change);
+        results.push({ requestId: change.requestId, applied: true });
+      } catch (error) {
+        const message = spreadsheetChangeError(error);
+        if (!message) console.error("Spreadsheet class change failed", error);
+        results.push({
+          requestId: change.requestId,
+          applied: false,
+          message:
+            message ??
+            "登録結果を確認できませんでした。もう一度お試しください。",
+        });
+      }
+    }
+    res.json({ results });
+  },
+);
 adminsRouter.get(
   "/class-change-history",
   verifyAuthentication(["admin"]),

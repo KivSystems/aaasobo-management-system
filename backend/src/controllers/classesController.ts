@@ -1,3 +1,4 @@
+import { classOccurrenceDates } from "../utils/classRecurrence";
 import { classChangeActorFromUser } from "../services/classChangeHistoryService";
 import { Prisma, Status } from "@prisma/client";
 import { Request, Response } from "express";
@@ -41,7 +42,6 @@ import {
 } from "../services/recurringClassesService";
 import {
   calculateFirstDate,
-  createDatesBetween,
   days,
   formatYearDateTime,
   getJstMonthRange,
@@ -722,9 +722,10 @@ export const createClassesForMonthController = async (
             );
 
             // Create the range of dates.
-            const dateTimes = createDatesBetween(
+            const dateTimes = classOccurrenceDates(
               firstDate,
               endAt && endAt < until ? endAt : until,
+              recurringClass.monthWeeks,
             );
 
             // filter part

@@ -157,7 +157,8 @@ function RegularClassesTable({
 
   const missingClassCount = Math.max(
     0,
-    (plan?.weeklyClassTimes || 0) - activeRecurringClasses.length,
+    (plan?.twiceMonthly ? 1 : plan?.weeklyClassTimes || 0) -
+      activeRecurringClasses.length,
   );
 
   return (

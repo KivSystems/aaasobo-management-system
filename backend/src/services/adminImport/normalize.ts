@@ -1,4 +1,8 @@
 import { randomBytes } from "node:crypto";
+import {
+  parseMonthWeeks,
+  nextClassOccurrence,
+} from "../../utils/classRecurrence";
 import JSZip from "jszip";
 import { EnglishBackground } from "../../types";
 
@@ -63,6 +67,7 @@ interface RawClassRow {
   weekday: number | null;
   startTime: string | null;
   classType: string;
+  monthWeeks: string;
   childBirthdate: string | null;
   siblingBirthdate: string | null;
   detailUrl: string;
@@ -75,6 +80,7 @@ interface PlanRow {
   name: string;
   description: string;
   weekly_class_times: string;
+  twice_monthly?: string;
   english_background: string;
   termination_at: string;
 }
@@ -150,6 +156,7 @@ interface InstructorFeeRow {
 
 interface RecurringClassRow {
   recurring_class_ref: string;
+  month_weeks?: string;
   subscription_ref: string;
   instructor_ref: string;
   start_at: string;
@@ -173,6 +180,7 @@ const RAW_COLUMN = {
   childBirthdate: 11,
   siblingBirthdate: 12,
   detailUrl: 14,
+  monthWeeks: 15,
   personalInfo: 16,
   email: 17,
 } as const;
@@ -185,6 +193,7 @@ export const NORMALIZED_HEADERS = {
     "weekly_class_times",
     "english_background",
     "termination_at",
+    "twice_monthly",
   ],
   "customers.csv": [
     "customer_ref",
@@ -259,6 +268,7 @@ export const NORMALIZED_HEADERS = {
     "instructor_ref",
     "start_at",
     "end_at",
+    "month_weeks",
   ],
   "recurring_class_attendance.csv": ["recurring_class_ref", "child_ref"],
   "classes.csv": [
@@ -514,6 +524,17 @@ function normalizePlanPrice(planName: string): string {
 }
 
 function buildPlanFromRaw(planRef: string, planName: string): PlanRow {
+  if (/月\s*2\s*回/.test(planName.normalize("NFKC"))) {
+    return {
+      plan_ref: planRef,
+      name: "月1,880円プラン / 1,880 yen/month Plan",
+      description: "Two 25-minute classes per month",
+      weekly_class_times: "1",
+      twice_monthly: "true",
+      english_background: "0",
+      termination_at: "",
+    };
+  }
   const defaultPlan = DEFAULT_PLAN_DEFINITIONS.find((plan) =>
     normalizePlanPrice(planName).includes(plan.price),
   );
@@ -859,12 +880,25 @@ function toRecordSet(
             `Row ${row.sourceRow}: recurring class skipped because weekday or time could not be normalized`,
           );
         } else {
+          const monthWeeks =
+            plan.twice_monthly === "true"
+              ? parseMonthWeeks(row.monthWeeks)
+              : [];
+          if (plan.twice_monthly === "true" && monthWeeks.length !== 2) {
+            warnings.push(
+              "Row " +
+                row.sourceRow +
+                ": enter the confirmed monthly weeks in column P (for example 2-4)",
+            );
+            continue;
+          }
           const key = [
             subscription.subscription_ref,
             instructor.instructor_ref,
             rowChildren.map((child) => child.child_ref).join(","),
             row.weekday,
             row.startTime,
+            monthWeeks.join("-"),
             options.recurringClasses.startAt,
             options.recurringClasses.endAt ?? "",
           ].join("\u0000");
@@ -875,11 +909,23 @@ function toRecordSet(
               recurring_class_ref: recurringClassRef,
               subscription_ref: subscription.subscription_ref,
               instructor_ref: instructor.instructor_ref,
-              start_at: buildRecurringStartAt(
-                options.recurringClasses.startAt,
-                row.weekday,
-                row.startTime,
-              ),
+              start_at: monthWeeks.length
+                ? nextClassOccurrence(
+                    new Date(
+                      buildRecurringStartAt(
+                        options.recurringClasses.startAt,
+                        row.weekday,
+                        row.startTime,
+                      ),
+                    ),
+                    monthWeeks,
+                  ).toISOString()
+                : buildRecurringStartAt(
+                    options.recurringClasses.startAt,
+                    row.weekday,
+                    row.startTime,
+                  ),
+              month_weeks: monthWeeks.join("-"),
               end_at: options.recurringClasses.endAt ?? "",
             });
             recurringClassAttendance.push(
@@ -992,6 +1038,7 @@ function buildRawRows(allRows: CsvRow[]): RawClassRow[] {
       weekday: parseWeekday(weekdayText),
       startTime: normalizeTime(timeRange),
       classType,
+      monthWeeks: trimOrEmpty(row[RAW_COLUMN.monthWeeks]),
       childBirthdate: parsedBirthdate ?? currentBirthdate,
       siblingBirthdate: parsedSiblingBirthdate ?? currentSiblingBirthdate,
       detailUrl,

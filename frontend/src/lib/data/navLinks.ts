@@ -77,6 +77,11 @@ export function getLinks(
       icon: ClipboardDocumentListIcon,
     },
     {
+      name: "クラス変更一括登録",
+      href: "/admins/spreadsheet-class-changes",
+      icon: ArrowUpOnSquareIcon,
+    },
+    {
       name: "クラス変更履歴",
       href: "/admins/class-change-history",
       icon: ClipboardDocumentListIcon,

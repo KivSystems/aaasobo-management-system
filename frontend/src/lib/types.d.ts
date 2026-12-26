@@ -101,6 +101,7 @@ type Plan = {
   planNameEng?: string;
   description: string;
   weeklyClassTimes?: number;
+  twiceMonthly?: boolean;
   terminationAt?: string | null;
   englishBackground: EnglishBackground;
 };
@@ -139,6 +140,7 @@ type RecurringClasses = {
 
 type RecurringClass = {
   id: number;
+  monthWeeks?: number[];
   dateTime: string;
   instructorId: number;
   instructor: Instructor;
