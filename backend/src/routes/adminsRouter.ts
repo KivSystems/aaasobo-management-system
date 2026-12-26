@@ -1,14 +1,15 @@
-import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { prisma } from "../../prisma/prismaClient";
-import { SpreadsheetClassChange } from "../../../shared/schemas/spreadsheetClassChanges";
+import {
+  SpreadsheetClassChange,
+  SpreadsheetChangeBatch,
+  type SpreadsheetChangeResult,
+} from "../../../shared/schemas/spreadsheetClassChanges";
 import {
   applySpreadsheetChange,
-  spreadsheetClassesForDay,
-  SpreadsheetChangeConflict,
+  searchSpreadsheetCustomers,
+  spreadsheetClassOptions,
+  spreadsheetChangeError,
 } from "../services/spreadsheetClassChangeService";
-import { InstructorUnavailableError } from "../services/classesService";
-import { CompletedClassAbsenceConflictError } from "../services/instructorAbsenceService";
 import { listClassChangeHistory } from "../services/classChangeHistoryService";
 import express, { RequestHandler } from "express";
 import {
@@ -1202,28 +1203,46 @@ const validatedRouteConfigs = {
 } as const;
 
 export const adminsRouter = express.Router();
+const spreadsheetQuery = z.union([
+  z.object({ customerId: z.coerce.number().int().positive() }),
+  z.object({
+    classes: z
+      .string()
+      .regex(/^\d+(,\d+)*$/)
+      .transform((value) => value.split(",").map(Number))
+      .pipe(z.array(z.number().int().positive()).max(100)),
+  }),
+  z.object({ q: z.string().trim().max(120) }),
+]);
+
 adminsRouter.get(
   "/spreadsheet-class-changes",
   verifyAuthentication(AUTH_ROLES.A),
   async (req, res, next) => {
-    const date = z.iso.date().safeParse(req.query.date);
-    if (!date.success)
-      return res.status(400).json({ message: "日付を選択してください。" });
+    const parsed = spreadsheetQuery.safeParse(req.query);
+    if (!parsed.success)
+      return res.status(400).json({ message: "検索条件を確認してください。" });
     try {
-      const [classes, instructors] = await Promise.all([
-        spreadsheetClassesForDay(date.data),
-        prisma.instructor.findMany({
-          where: { terminationAt: null },
-          select: { id: true, nickname: true },
-          orderBy: { nickname: "asc" },
-        }),
-      ]);
-      res.json({ classes, instructors });
+      const scope = parsed.data;
+      if ("q" in scope) {
+        res.json({ customers: await searchSpreadsheetCustomers(scope.q) });
+      } else {
+        res.json(
+          await spreadsheetClassOptions(
+            "classes" in scope ? { classIds: scope.classes } : scope,
+          ),
+        );
+      }
     } catch (error) {
       next(error);
     }
   },
 );
+
+function spreadsheetAdminId(req: express.Request) {
+  return Number((req as express.Request & { user: { id: string } }).user.id);
+}
+
 adminsRouter.post(
   "/spreadsheet-class-changes",
   verifyAuthentication(AUTH_ROLES.A),
@@ -1231,28 +1250,44 @@ adminsRouter.post(
     const parsed = SpreadsheetClassChange.safeParse(req.body);
     if (!parsed.success)
       return res.status(400).json({ message: "入力内容を確認してください。" });
-    const adminId = Number(
-      (req as express.Request & { user: { id: string } }).user.id,
-    );
     try {
-      res.json(await applySpreadsheetChange(adminId, parsed.data));
+      res.json(
+        await applySpreadsheetChange(spreadsheetAdminId(req), parsed.data),
+      );
     } catch (error) {
-      if (error instanceof SpreadsheetChangeConflict)
-        return res.status(409).json({ message: error.message });
-      if (
-        error instanceof InstructorUnavailableError ||
-        error instanceof CompletedClassAbsenceConflictError ||
-        (error instanceof Error &&
-          error.message === "rebooking credit unavailable") ||
-        (error instanceof Prisma.PrismaClientKnownRequestError &&
-          ["P2002", "P2034"].includes(error.code))
-      )
-        return res.status(409).json({
-          message:
-            "振替枠・予約状況が変更されたか、操作できない状態です。最新の予定を確認してください。",
-        });
+      const message = spreadsheetChangeError(error);
+      if (message) return res.status(409).json({ message });
       next(error);
     }
+  },
+);
+
+adminsRouter.post(
+  "/spreadsheet-class-changes/batch",
+  verifyAuthentication(AUTH_ROLES.A),
+  async (req, res) => {
+    const parsed = SpreadsheetChangeBatch.safeParse(req.body);
+    if (!parsed.success)
+      return res.status(400).json({ message: "入力内容を確認してください。" });
+    const adminId = spreadsheetAdminId(req);
+    const results: SpreadsheetChangeResult[] = [];
+    for (const change of parsed.data) {
+      try {
+        await applySpreadsheetChange(adminId, change);
+        results.push({ requestId: change.requestId, applied: true });
+      } catch (error) {
+        const message = spreadsheetChangeError(error);
+        if (!message) console.error("Spreadsheet class change failed", error);
+        results.push({
+          requestId: change.requestId,
+          applied: false,
+          message:
+            message ??
+            "登録結果を確認できませんでした。もう一度お試しください。",
+        });
+      }
+    }
+    res.json({ results });
   },
 );
 adminsRouter.get(

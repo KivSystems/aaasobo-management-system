@@ -1,7 +1,7 @@
-import { authenticateUserSession } from "@/lib/auth/sessionUtils";
+import { getAuthenticatedUserId } from "@/lib/auth/sessionUtils";
 import SpreadsheetClassChanges from "@/components/admins-dashboard/spreadsheet-class-changes/SpreadsheetClassChanges";
 
 export default async function Page() {
-  await authenticateUserSession("admin");
-  return <SpreadsheetClassChanges />;
+  const user = await getAuthenticatedUserId("admin");
+  return <SpreadsheetClassChanges adminId={user} />;
 }

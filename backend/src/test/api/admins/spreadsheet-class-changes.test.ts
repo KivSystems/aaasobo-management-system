@@ -8,6 +8,9 @@ import {
   createChild,
   createCustomer,
   createInstructor,
+  createInstructorSchedule,
+  createInstructorSlot,
+  generateAuthCookie,
 } from "../../testUtils";
 
 const endpoint = "/admins/spreadsheet-class-changes";
@@ -29,7 +32,7 @@ async function fixture() {
       classAttendance: { create: { childrenId: child.id } },
     },
   });
-  return { source, child, instructor, date };
+  return { source, child, instructor, date, customer };
 }
 
 describe("spreadsheet class changes", () => {
@@ -39,7 +42,7 @@ describe("spreadsheet class changes", () => {
 
   it("applies a cancellation once and rejects an out-of-date preview", async () => {
     const cookie = await createAdminAuthCookie();
-    const { source } = await fixture();
+    const { source, child } = await fixture();
     const input = {
       type: "cancel",
       requestId: randomUUID(),
@@ -62,6 +65,7 @@ describe("spreadsheet class changes", () => {
     });
     expect(updated.status).toBe("canceledByCustomer");
     expect(updated.rebookableUntil).toEqual(source.rebookableUntil);
+    expect(updated.canceledChildIds).toEqual([child.id]);
   });
 
   it("keeps the source booking when a combined cancellation and makeup cannot be saved", async () => {
@@ -71,7 +75,7 @@ describe("spreadsheet class changes", () => {
       .post(endpoint)
       .set("Cookie", cookie)
       .send({
-        type: "rebook",
+        type: "cancelAndRebook",
         requestId: randomUUID(),
         classId: source.id,
         version: source.updatedAt.toISOString(),
@@ -87,5 +91,117 @@ describe("spreadsheet class changes", () => {
     expect(unchanged.status).toBe("booked");
     expect(unchanged.classAttendance).toHaveLength(1);
     expect(await prisma.spreadsheetClassChange.count()).toBe(0);
+  });
+  it("searches from a child name, lists saved attendees for the canceled class and restores draft class details", async () => {
+    const cookie = await createAdminAuthCookie();
+    const { source, child, customer } = await fixture();
+    const found = await request(server)
+      .get(endpoint)
+      .set("Cookie", cookie)
+      .query({ q: child.name })
+      .expect(200);
+    expect(found.body.customers).toEqual([
+      expect.objectContaining({ id: customer.id }),
+    ]);
+    await request(server)
+      .post(endpoint)
+      .set("Cookie", cookie)
+      .send({
+        type: "cancel",
+        requestId: randomUUID(),
+        classId: source.id,
+        version: source.updatedAt.toISOString(),
+      })
+      .expect(200);
+    for (const scope of [{ customerId: customer.id }, { classes: source.id }]) {
+      const options = await request(server)
+        .get(endpoint)
+        .query(scope)
+        .set("Cookie", cookie)
+        .expect(200);
+      expect(options.body.classes).toEqual([
+        expect.objectContaining({
+          id: source.id,
+          attendeeIds: [child.id],
+          status: "canceledByCustomer",
+        }),
+      ]);
+    }
+    const customerCookie = await generateAuthCookie(customer.id, "customer");
+    await request(server)
+      .get(endpoint)
+      .query({ customerId: customer.id })
+      .set("Cookie", customerCookie)
+      .expect(403);
+  });
+
+  it("rebooks a canceled class and reports successful and conflicting batch rows independently", async () => {
+    const cookie = await createAdminAuthCookie();
+    const first = await fixture();
+    const second = await fixture();
+    const third = await fixture();
+    const destination = new Date(Date.now() + 8 * 86400000);
+    destination.setUTCHours(7, 0, 0, 0);
+    const schedule = await createInstructorSchedule(first.instructor.id, {
+      effectiveFrom: new Date("2025-01-01"),
+      effectiveTo: null,
+      timezone: "Asia/Tokyo",
+    });
+    await createInstructorSlot(
+      schedule.id,
+      destination.getUTCDay(),
+      new Date("1970-01-01T16:00:00Z"),
+    );
+    const source = await prisma.class.update({
+      where: { id: first.source.id },
+      data: { status: "canceledByCustomer", canceledAt: new Date() },
+    });
+    const from = (row: typeof source) => ({
+      requestId: randomUUID(),
+      classId: row.id,
+      version: row.updatedAt.toISOString(),
+    });
+    const rebook = {
+      ...from(source),
+      type: "rebook",
+      dateTime: destination.toISOString(),
+      instructorId: first.instructor.id,
+      childIds: [first.child.id],
+    };
+    const invalid = {
+      ...rebook,
+      ...from(second.source),
+      childIds: [second.child.id],
+    };
+    const cancel = { ...from(third.source), type: "cancel" };
+    const send = () =>
+      request(server)
+        .post(endpoint + "/batch")
+        .set("Cookie", cookie)
+        .send([rebook, invalid, cancel])
+        .expect(200);
+    for (let retry = 0; retry < 2; retry++) {
+      const { body } = await send();
+      expect(
+        body.results.map((row: { applied: boolean }) => row.applied),
+      ).toEqual([true, false, true]);
+    }
+    expect(await prisma.spreadsheetClassChange.count()).toBe(2);
+    expect(
+      await prisma.class.count({
+        where: {
+          dateTime: destination,
+          customerId: first.customer.id,
+          status: "rebooked",
+        },
+      }),
+    ).toBe(1);
+    expect(
+      (
+        await prisma.class.findUniqueOrThrow({
+          where: { id: second.source.id },
+        })
+      ).status,
+    ).toBe("booked");
   });
 });

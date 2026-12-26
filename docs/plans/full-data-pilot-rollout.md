@@ -37,24 +37,21 @@ Import the full operational roster before the first release. Give app access to 
 
 The December copy is suitable for a rehearsal. Cutover needs the live roster, a fresh snapshot, and staff confirmation of the true opening slots and outstanding credits. The existing full replacement import clears operational records and class-change history, so use it before invites go out.
 
-## 2. Add an admin screen for spreadsheet changes
+## 2. Register spreadsheet class changes in one batch
 
-Add **Apply spreadsheet changes** near **Class change history**. Start with an admin-only, single-page workflow that stays open after save and keeps the date or instructor filter for the next entry. Staff use the sheet as their reference, find the customer or slot, select the app record, review the proposed change and apply it. Use upcoming dates and JST by default. Measure this workflow on a typical batch before deciding whether copy-and-paste input would save enough time to implement.
+Use **クラス変更一括登録** beside **クラス変更履歴**. Staff find the customer or child by name, select the operation, choose the relevant class, and add it to the draft. The same draft persists on the browser for the signed-in admin when staff change customers or leave the page. The browser stores references and selections, and reloads names when the page is reopened.
 
-| First-version action | What staff review before applying |
+| Operation | Staff select |
 | --- | --- |
-| Customer cancellation | The specific class, customer, children, and any resulting makeup credit. |
-| Instructor absence or cancellation | The affected date and time, bookings that will be canceled, and whether the slot will be blocked. |
-| Makeup booking | The original class or eligible makeup credit, destination instructor and time, and attending children. Provide a single entry for cancellation plus makeup when staff already know the replacement. |
+| キャンセル | A booked class. |
+| 振替予約 | An eligible canceled class shown by the app, the available destination, and the attending children. |
+| キャンセルして振替予約 | A booked class, the available destination, and the attending children. The cancellation and replacement are saved together. |
 
-Confirm how the office handles exceptions such as an already-promised makeup with no identifiable credit. Keep weekly schedule and recurring-class edits in the existing admin screens for the first version. Use the same screens for instructor availability changes. Confirm from a sample of daily changes whether staff also routinely create standalone one-off bookings that need to be in the first version.
+Show both the original class and the destination with an arrow for either kind of makeup. Preselect the source attendees when known and allow staff to change them. Instructor absences continue to use the instructor dashboard.
 
-### Save and reconcile
+Staff can edit or remove draft entries before confirming the batch. Save each entry atomically and independently. Recheck permissions, source class version, availability, attendee ownership and makeup credit. Successful entries leave the draft, while conflicts remain with a message. A retry of the same request returns the prior result without duplicating the class or consuming another credit. Keep sheet-originated changes in the separate audit so they do not reappear as outbound work.
 
-- Reuse class cancellation, instructor absence and rebooking rules, including conflict checks, slot locking, attendance and makeup credit handling. Validate inputs and roles on the server and recheck the state at save. Show a conflict if a pilot user changes the class or takes the slot between preview and apply. Save cancellation plus makeup together in one transaction. A repeated submission must return the prior result or indicate that the change is already applied, without using a second credit or creating a second booking.
-- Record the staff member, affected class IDs, before and after state, and that the change came from the spreadsheet. Keep inbound changes out of the list staff use for outbound reconciliation and its digest. Confirm which direct notifications are appropriate when the spreadsheet change is already communicated and which should still reach pilot users.
-- Assign one staff owner per shift to copy app-originated Class change history entries into the sheet and apply pending sheet changes promptly. Apply changes that touch bookable slots before staff promise a competing booking. If both systems changed the same class, show the conflict and have staff resolve it with the latest information from both systems. Agree on who covers bookings involving instructors outside the invited group.
-- Test each change type and its resulting availability, attendance and credits. Exercise repeated submissions, a stale preview, competing bookings, and a combined operation that fails mid-save. Check that a non-admin cannot apply changes and that a sheet-originated change does not appear as new work in the history digest. Ask staff to process a realistic day’s changes in rehearsal and time the batch against the current admin workflow.
+Test each operation, partial success, stale drafts, retries and rollback. Ask staff to process a realistic day of changes in rehearsal and time the batch against the current admin workflow.
 
 ## Release order
 

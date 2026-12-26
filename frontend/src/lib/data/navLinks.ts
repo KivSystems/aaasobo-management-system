@@ -77,7 +77,7 @@ export function getLinks(
       icon: ClipboardDocumentListIcon,
     },
     {
-      name: "シートの変更を反映",
+      name: "クラス変更一括登録",
       href: "/admins/spreadsheet-class-changes",
       icon: ArrowUpOnSquareIcon,
     },

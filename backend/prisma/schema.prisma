@@ -90,6 +90,7 @@ model Class {
   dateTime         DateTime?
   status           Status
   canceledAt       DateTime?
+  canceledChildIds Int[]             @default([])
   subscriptionId   Int?
   rebookableUntil  DateTime?
   classCode        String

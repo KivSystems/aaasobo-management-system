@@ -282,9 +282,22 @@ export const updateClass = async (
 
   if (status === "canceledByInstructor" || status === "canceledByAdmin") {
     await prisma.$transaction(async (tx) => {
-      const target = await tx.class.findUniqueOrThrow({ where: { id } });
+      const target = await tx.class.findUniqueOrThrow({
+        where: { id },
+        include: { classAttendance: { select: { childrenId: true } } },
+      });
       if (["booked", "rebooked"].includes(target.status))
         await recordClassSnapshot(tx, id, actor, "CLASS_CANCELED");
+      if (target.classAttendance.length) {
+        await tx.class.update({
+          where: { id },
+          data: {
+            canceledChildIds: target.classAttendance.map(
+              ({ childrenId }) => childrenId,
+            ),
+          },
+        });
+      }
       await tx.class.update({
         where: { id },
         data: {
@@ -329,7 +342,10 @@ export const cancelClassById = async (
 ) => {
   const cancel = async (tx: Prisma.TransactionClient) => {
     const now = new Date();
-    const target = await tx.class.findUniqueOrThrow({ where: { id: classId } });
+    const target = await tx.class.findUniqueOrThrow({
+      where: { id: classId },
+      include: { classAttendance: { select: { childrenId: true } } },
+    });
     if (["booked", "rebooked"].includes(target.status))
       await recordClassSnapshot(tx, classId, actor, "CLASS_CANCELED");
 
@@ -341,6 +357,9 @@ export const cancelClassById = async (
       where: { id: classId },
       data: {
         status: "canceledByCustomer",
+        canceledChildIds: target.classAttendance.length
+          ? target.classAttendance.map(({ childrenId }) => childrenId)
+          : target.canceledChildIds,
         canceledAt: now,
         updatedAt: now,
       },
@@ -355,6 +374,10 @@ export const cancelClassByInstructor = async (
   classId: number,
 ) => {
   const now = new Date();
+  const attendees = await tx.classAttendance.findMany({
+    where: { classId },
+    select: { childrenId: true },
+  });
 
   await tx.classAttendance.deleteMany({
     where: { classId },
@@ -363,6 +386,9 @@ export const cancelClassByInstructor = async (
   await tx.class.update({
     where: { id: classId },
     data: {
+      ...(attendees.length && {
+        canceledChildIds: attendees.map(({ childrenId }) => childrenId),
+      }),
       status: "canceledByInstructor",
       canceledAt: now,
       updatedAt: now,

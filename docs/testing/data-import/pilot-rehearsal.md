@@ -1,6 +1,18 @@
 # Full roster import rehearsal
 
-The December 23 workbook copy is the rehearsal source. A read-only scan found 515 regular-slot rows under 21 distinct instructor labels, 346 rows with a guardian and child name, and 74 of those with no usable email in the expected column. These are source-row counts. The workbook also has 20 instructor calendars per month and 17 rows labeled twice monthly with a blank applicable-weeks field. Reconcile aliases, inactive rows, the separately listed 24-person instructor roster and the ALA program scope before totaling customers or teachers.
+The December 23 workbook copy is the rehearsal source. A read-only scan of the Data base tab found the following gaps.
+
+| Item | What to reconcile |
+| --- | --- |
+| Guardian contact | 74 of 346 rows with guardian and child names have no usable column R email. Of 319 distinct guardian-name labels across those rows, 51 lack a usable email on all their rows and 3 connect to multiple usable email values. Confirm identities with staff. |
+| Birthdate | Column L is blank on 157 of 652 child-name rows, including 24 of the 346 rows with both names. Continuation rows may repeat a child or leave the date blank intentionally. Birthdates are optional in the app. |
+| Plan | Column G is blank on 21 of the 346 rows with both names. Verify the plan from the subscription records. |
+| Regular time | 515 of 520 rows marked R have an instructor label and usable weekday and time. One of those has an undecided instructor and five other rows lack a complete slot. |
+| Twice-monthly weeks | All 17 explicitly labeled twice-monthly rows have a blank week pair. Of those, 13 have an instructor and time to compare against the calendar. |
+| Instructor coverage | The 21 labels on complete regular rows are 20 named instructors plus 未定. All 20 match January calendar tabs. Confirm the discrepancy with the 24 active instructors reported in Slack, plus actual working slots, contact details and fee rates. |
+| ALA | 10 source rows have instructor, class and child values. Confirm whether this program belongs in the import. |
+
+The counts describe sheet rows and distinct name labels. The final customer count requires identity reconciliation. The current workbook and staff records are needed to reconcile date-specific changes in the booking window.
 
 [December 23 workbook](https://docs.google.com/spreadsheets/d/1_EasH7F8jE3peBasRHtG7DW1hSRppva2qdquiUa0ACo/edit)
 
