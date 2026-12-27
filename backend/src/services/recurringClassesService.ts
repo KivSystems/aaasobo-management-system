@@ -142,6 +142,7 @@ export async function terminateRecurringClass(
   endDate: Date,
   deletionCutoff = getRecurringClassTerminationCutoff(endDate),
   preserveConfirmedMonthlyClasses = false,
+  preserveGroupExceptions = false,
 ): Promise<RecurringClass> {
   const existing = await tx.recurringClass.findUniqueOrThrow({
     where: { id: recurringClassId },
@@ -166,6 +167,7 @@ export async function terminateRecurringClass(
   await tx.class.deleteMany({
     where: {
       recurringClassId,
+      ...(preserveGroupExceptions ? { status: "booked" } : {}),
       dateTime: {
         gte: deletionCutoff,
         notIn: preservedDates,
@@ -218,6 +220,7 @@ async function createRecurringClass(
   params: CreateRegularClassParams,
   generationEnd?: Date,
   previousRecurringClassId?: number,
+  isGroup = false,
 ): Promise<{ recurringClass: RecurringClass; createdClasses: Class[] }> {
   const {
     instructorId,
@@ -287,6 +290,7 @@ async function createRecurringClass(
       startAt: firstOccurrence,
       endAt: null,
       previousRecurringClassId,
+      isGroup,
     },
   });
 
@@ -339,6 +343,7 @@ async function createClassesUntil(
   const createdClasses = await tx.class.createManyAndReturn({
     data: planned.map((slot, index) => ({
       instructorId: recurringClass.instructorId!,
+      isGroup: recurringClass.isGroup,
       customerId: classParams.customerId,
       recurringClassId: recurringClass.id,
       subscriptionId: recurringClass.subscriptionId,
@@ -466,12 +471,31 @@ export const getRegularClassById = async (recurringClassId: number) => {
   }
 };
 
+function regularClassSubscriptionScope(
+  subscriptionId: number,
+  customerId?: number,
+): Prisma.RecurringClassWhereInput {
+  return customerId === undefined
+    ? { subscriptionId }
+    : {
+        OR: [
+          { subscriptionId },
+          {
+            isGroup: true,
+            recurringClassAttendance: { some: { children: { customerId } } },
+            subscription: { customerId: { not: customerId } },
+          },
+        ],
+      };
+}
+
 export const getRegularClassesBySubscriptionId = async (
   subscriptionId: number,
   status?: "active" | "history",
+  customerId?: number,
 ) => {
   const whereCondition = {
-    subscriptionId,
+    ...regularClassSubscriptionScope(subscriptionId, customerId),
     instructorId: { not: null },
     startAt: { not: null },
     ...(status === "active" && { endAt: null }),
@@ -488,6 +512,29 @@ export const getRegularClassesBySubscriptionId = async (
     orderBy: [{ startAt: "asc" }, { endAt: "asc" }],
   });
 
+  const groupHouseholds = new Set(
+    recurringClasses
+      .filter((series) => series.isGroup && !series.endAt)
+      .flatMap((series) =>
+        series.recurringClassAttendance.map(
+          ({ children }) => children.customerId,
+        ),
+      ),
+  );
+  const groupChildren =
+    customerId !== undefined && groupHouseholds.size
+      ? await prisma.child.findMany({
+          where: { customerId: { in: [...groupHouseholds] } },
+          select: {
+            id: true,
+            name: true,
+            customerId: true,
+            customer: { select: { name: true } },
+          },
+          orderBy: { id: "asc" },
+        })
+      : [];
+
   return recurringClasses.map((recurringClass) => {
     const {
       id,
@@ -500,11 +547,31 @@ export const getRegularClassesBySubscriptionId = async (
 
     const recurringClassAttendance = attendees.filter(
       ({ children }) =>
-        children.customerId === recurringClass.subscription?.customerId,
+        children.customerId ===
+        (customerId ?? recurringClass.subscription?.customerId),
     );
     const childrenIds = recurringClassAttendance.map(
       (attendance) => attendance.childrenId,
     );
+
+    const groupSelection =
+      recurringClass.isGroup && !endAt && customerId !== undefined
+        ? {
+            selectedChildIds: attendees.map(({ childrenId }) => childrenId),
+            households: [
+              ...new Set(attendees.map(({ children }) => children.customerId)),
+            ].map((id) => {
+              const children = groupChildren.filter(
+                (child) => child.customerId === id,
+              );
+              return {
+                id,
+                name: children[0]?.customer.name ?? "",
+                children: children.map(({ id, name }) => ({ id, name })),
+              };
+            }),
+          }
+        : undefined;
 
     const displayEndAt = endAt && new Date(endAt);
     displayEndAt?.setDate(displayEndAt.getDate() - 1);
@@ -512,6 +579,7 @@ export const getRegularClassesBySubscriptionId = async (
     return {
       id,
       isGroup: recurringClass.isGroup,
+      groupSelection,
       dateTime: startAt,
       instructorId,
       instructor,
@@ -524,10 +592,11 @@ export const getRegularClassesBySubscriptionId = async (
 
 export const getRecurringClassesHistoryCountBySubscriptionId = async (
   subscriptionId: number,
+  customerId?: number,
 ) => {
   return prisma.recurringClass.count({
     where: {
-      subscriptionId,
+      ...regularClassSubscriptionScope(subscriptionId, customerId),
       instructorId: { not: null },
       startAt: { not: null },
       endAt: { not: null },
@@ -553,25 +622,55 @@ async function prepareRegularClassChange(
     throw new Error("Only Asia/Tokyo timezone is supported");
   const existing = await tx.recurringClass.findUnique({
     where: { id: recurringClassId },
-    include: { subscription: { include: { plan: true } } },
+    include: {
+      subscription: { include: { plan: true } },
+      recurringClassAttendance: { include: { children: true } },
+    },
   });
+  const ownAttendees =
+    existing?.recurringClassAttendance.filter(
+      ({ children }) => children.customerId === customerId,
+    ) ?? [];
   if (
-    !existing ||
-    !existing.subscription ||
-    existing.subscription.customerId !== customerId
-  )
+    !existing?.subscription ||
+    (existing.isGroup
+      ? ownAttendees.length === 0
+      : existing.subscription.customerId !== customerId)
+  ) {
     throw new Error("Regular class not found");
-  if (existing.isGroup)
-    throw new Error("Group regular classes require staff coordination");
+  }
   if (existing.subscription.endAt)
     throw new Error("Subscription no longer accepts regular classes");
   if (existing.endAt) throw new Error("Regular class not found");
+  const participatingCustomerIds = existing.isGroup
+    ? [
+        ...new Set(
+          existing.recurringClassAttendance.map(
+            ({ children }) => children.customerId,
+          ),
+        ),
+      ]
+    : [customerId];
   const children = await tx.child.findMany({
-    where: { id: { in: childrenIds }, customerId },
+    where: {
+      id: { in: childrenIds },
+      customerId: { in: participatingCustomerIds },
+    },
     orderBy: { id: "asc" },
   });
-  if (children.length !== new Set(childrenIds).size)
+  if (!children.length || children.length !== new Set(childrenIds).size)
     throw new Error("Regular class not found");
+  if (
+    existing.isGroup &&
+    new Set(children.map((child) => child.customerId)).size !==
+      participatingCustomerIds.length
+  )
+    throw new Error(
+      "Select at least one child from each participating household",
+    );
+  const visibleChildren = children.filter(
+    (child) => child.customerId === customerId,
+  );
   const startDateObj = new Date(startDate);
   if (
     !Number.isFinite(startDateObj.getTime()) ||
@@ -624,6 +723,7 @@ async function prepareRegularClassChange(
   const removedClasses = rows.filter(
     (c) =>
       c.recurringClassId === recurringClassId &&
+      (!existing.isGroup || c.status === "booked") &&
       c.dateTime! >= cutoff &&
       !preservedDates.some((date) => date.getTime() === c.dateTime?.getTime()),
   );
@@ -646,10 +746,10 @@ async function prepareRegularClassChange(
         id: `new:${c.dateTime.toISOString()}`,
         dateTime: c.dateTime.toISOString(),
         instructorId,
-        childrenIds: children.map((c) => c.id),
+        childrenIds: visibleChildren.map((c) => c.id),
         instructorName: instructor.nickname,
         instructorIcon: instructor.icon,
-        childrenNames: children.map((c) => c.name),
+        childrenNames: visibleChildren.map((c) => c.name),
         regularStartAt: firstOccurrence.toISOString(),
         status: c.status,
       })),
@@ -738,13 +838,22 @@ export const updateRegularClass = async (
       prepared.firstOccurrence,
       prepared.deletionCutoff,
       prepared.existing.subscription?.plan.twiceMonthly,
+      prepared.existing.isGroup,
     );
+    const childrenIds = [...new Set(params.childrenIds)];
+    const ownerId = prepared.existing.subscription!.customerId;
     const { recurringClass: newRecurringClass, createdClasses } =
       await createRecurringClass(
         tx,
-        { ...params, subscriptionId: prepared.subscriptionId },
+        {
+          ...params,
+          customerId: ownerId,
+          childrenIds,
+          subscriptionId: prepared.subscriptionId,
+        },
         prepared.generationEnd,
         params.recurringClassId,
+        prepared.existing.isGroup,
       );
     const instructor = newRecurringClass.instructorId
       ? await tx.instructor.findUniqueOrThrow({
@@ -755,7 +864,7 @@ export const updateRegularClass = async (
       ({ children }) => ({ id: children.id, name: children.name }),
     );
     const afterChildren = await tx.child.findMany({
-      where: { id: { in: params.childrenIds } },
+      where: { id: { in: childrenIds } },
       select: { id: true, name: true },
       orderBy: { id: "asc" },
     });
@@ -764,7 +873,7 @@ export const updateRegularClass = async (
         [...beforeChildren, ...afterChildren].map((child) => [child.id, child]),
       ).values(),
     ];
-    await recordClassChange(tx, actor, params.customerId, children, {
+    await recordClassChange(tx, actor, ownerId, children, {
       type: "REGULAR_CLASS_CHANGED",
       before: {
         recurringClassId: before.id,

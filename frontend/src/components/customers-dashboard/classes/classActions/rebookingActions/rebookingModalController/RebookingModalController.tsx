@@ -8,6 +8,7 @@ import { CHILD_PROFILE_REQUIRED_MESSAGE } from "@/lib/messages/customerDashboard
 import { errorAlert } from "@/lib/utils/alertUtils";
 import { useRouter } from "next/navigation";
 import MonthlyBookingPanel from "./MonthlyBookingPanel";
+import MakeupCreditsPanel from "./MakeupCreditsPanel";
 import type { MonthlyClassSelectionOption } from "@shared/schemas/monthlyClassSelection";
 import styles from "./MonthlyBookingPanel.module.scss";
 
@@ -45,8 +46,9 @@ export default function RebookingModalController({
     0,
   );
   const hasMonthlySelection = monthlySelections.length > 0;
-  const hasRebooking = rebookableClassesNumber > 0;
-  const [monthlyTab, setMonthlyTab] = useState(hasMonthlySelection);
+  const canManageMakeupCredits = userSessionType === "admin";
+  const hasMakeupTab = rebookableClassesNumber > 0 || canManageMakeupCredits;
+  const [monthlyTab, setMonthlyTab] = useState(false);
 
   const handleBookingSuccess = useCallback(() => {
     setIsRebookingModalOpen(false);
@@ -54,15 +56,15 @@ export default function RebookingModalController({
   }, [router]);
 
   const handleRebookingClick = () => {
-    if (!hasChildProfile && !hasMonthlySelection)
+    if (!hasChildProfile && !hasMonthlySelection && !canManageMakeupCredits)
       return errorAlert(CHILD_PROFILE_REQUIRED_MESSAGE[language]);
-    setMonthlyTab(hasMonthlySelection);
+    setMonthlyTab(false);
     setIsRebookingModalOpen(true);
   };
 
   const buttonText = language === "ja" ? "クラスを予約" : "Book Class";
   const labelledButton =
-    hasMonthlySelection && !hasRebooking
+    rebookableClassesNumber === 0
       ? buttonText
       : `${buttonText} (${rebookableClassesNumber})`;
 
@@ -73,7 +75,7 @@ export default function RebookingModalController({
           btnText={labelledButton}
           className="rebookClass"
           onClick={handleRebookingClick}
-          disabled={!hasRebooking && !hasMonthlySelection}
+          disabled={!hasMakeupTab && !hasMonthlySelection}
         />
       ) : null}
       <BookingSuccessContext.Provider value={handleBookingSuccess}>
@@ -81,20 +83,17 @@ export default function RebookingModalController({
           isOpen={isRebookingModalOpen}
           onClose={() => setIsRebookingModalOpen(false)}
           className={
-            hasMonthlySelection && (monthlyTab || !hasRebooking)
-              ? "monthlyBooking"
-              : "rebooking"
+            hasMonthlySelection && monthlyTab ? "monthlyBooking" : "rebooking"
           }
         >
-          {hasMonthlySelection && hasRebooking && (
-            <div className={styles.tabs}>
-              <button
-                type="button"
-                aria-pressed={monthlyTab}
-                onClick={() => setMonthlyTab(true)}
-              >
-                {language === "ja" ? "月2回の受講日" : "Twice-monthly dates"}
-              </button>
+          {hasMonthlySelection && (
+            <div
+              className={
+                monthlyTab
+                  ? styles.tabs
+                  : `${styles.tabs} ${styles.rebookingTabs}`
+              }
+            >
               <button
                 type="button"
                 aria-pressed={!monthlyTab}
@@ -102,14 +101,25 @@ export default function RebookingModalController({
               >
                 {language === "ja" ? "振替予約" : "Makeup booking"}
               </button>
+              <button
+                type="button"
+                aria-pressed={monthlyTab}
+                onClick={() => setMonthlyTab(true)}
+              >
+                {language === "ja" ? "月2回の受講日" : "Twice-monthly dates"}
+              </button>
             </div>
           )}
-          {hasMonthlySelection && (monthlyTab || !hasRebooking) ? (
+          {hasMonthlySelection && monthlyTab ? (
             <MonthlyBookingPanel
               options={monthlySelections}
               customerId={customerId}
               canConfirm={userSessionType === "admin"}
             />
+          ) : canManageMakeupCredits ? (
+            <MakeupCreditsPanel customerId={customerId}>
+              {modalContent}
+            </MakeupCreditsPanel>
           ) : (
             modalContent
           )}

@@ -108,6 +108,15 @@ export default function RebookableClassList({
               ? "Book"
               : "Rebook";
 
+        const creditCount = classItem.makeupCreditCount;
+        const creditSource = classItem.makeupCreditImported
+          ? language === "ja"
+            ? "移行分"
+            : "Imported"
+          : language === "ja"
+            ? "管理者調整"
+            : "Admin adjustment";
+
         return (
           <li
             key={`${classItem.makeupCreditCount ? "makeup" : "class"}-${classItem.id}`}
@@ -115,13 +124,17 @@ export default function RebookableClassList({
           >
             <div className={styles.listItem__dateTime}>
               <>
-                {classItem.makeupCreditCount && (
-                  <p>
-                    {language === "ja"
-                      ? `振替残数 ${classItem.makeupCreditCount} 回`
-                      : `Makeup credits: ${classItem.makeupCreditCount}`}
-                  </p>
-                )}
+                {creditCount ? (
+                  <div className={styles.listItem__credit}>
+                    <small>
+                      {creditSource}
+                      {creditCount > 1 &&
+                        (language === "ja"
+                          ? ` · 残り ${creditCount} 回`
+                          : ` · ${creditCount} remaining`)}
+                    </small>
+                  </div>
+                ) : null}
                 {bookableDateTime}
                 {classItem.isGroup && (
                   <p>{language === "ja" ? "グループクラス" : "Group class"}</p>

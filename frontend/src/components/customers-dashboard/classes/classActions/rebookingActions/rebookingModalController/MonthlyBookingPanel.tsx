@@ -178,11 +178,6 @@ export default function MonthlyBookingPanel({
               </ul>
             </div>
           )}
-          <p className={styles.note}>
-            {ja
-              ? "確定すると選ばなかった枠は開放されます。確定後の日程変更は通常の振替予約から行ってください。"
-              : "Unselected slots are released on confirmation. Use makeup booking for later changes."}
-          </p>
           <div className={styles.footer}>
             <span>
               {dates.length} / {target}

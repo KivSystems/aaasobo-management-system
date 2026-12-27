@@ -88,8 +88,7 @@ function RegularClassCard({
             </div>
           </div>
         </div>
-        {!recurringClass.isGroup &&
-          !isSelectable &&
+        {!isSelectable &&
           onEdit &&
           (userSessionType === "admin" || !customerTerminationAt) && (
             <button

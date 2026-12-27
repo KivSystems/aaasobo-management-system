@@ -1,13 +1,20 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { confirmAlert } from "@/lib/utils/alertUtils";
 import styles from "./MakeupCreditsPanel.module.scss";
 
 type CreditKind = "imported" | "granted" | "reduced" | "booked";
 
 type CreditHistory = {
-  remaining: number;
+  grants: {
+    id: number;
+    kind: CreditKind;
+    note: string | null;
+    expiresAt: string;
+  }[];
   history: {
     id: number;
     kind: CreditKind;
@@ -23,7 +30,7 @@ type CreditHistory = {
 const labels: Record<CreditKind, string> = {
   imported: "初期残数",
   granted: "追加",
-  reduced: "減算",
+  reduced: "削除",
   booked: "振替予約",
 };
 
@@ -34,19 +41,33 @@ const displayDate = new Intl.DateTimeFormat("ja-JP", {
   day: "2-digit",
 });
 
+const jstDateInput = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Tokyo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const defaultExpiry = () =>
+  jstDateInput.format(new Date(Date.now() + 180 * 24 * 60 * 60 * 1000));
+
 export default function MakeupCreditsPanel({
   customerId,
+  children,
 }: {
   customerId: number;
+  children: ReactNode;
 }) {
   const router = useRouter();
   const [credits, setCredits] = useState<CreditHistory>();
-  const [direction, setDirection] = useState("add");
-  const [quantity, setQuantity] = useState("1");
+  const [operation, setOperation] = useState<"add" | "remove">("add");
+  const [selectedId, setSelectedId] = useState("");
+  const grants = credits?.grants ?? [];
+  const selected = grants.find((entry) => String(entry.id) === selectedId);
+  const [expiryDate, setExpiryDate] = useState(defaultExpiry);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
   const previousRequest = useRef<{ selection: string; id: string }>(null);
   const headers = {
     "backend-endpoint": `/admins/customer-list/${customerId}/makeup-credits`,
@@ -73,19 +94,23 @@ export default function MakeupCreditsPanel({
     return () => abort.abort();
   }, [customerId]);
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function adjust(
+    delta: number,
+    reason: string,
+    grantId?: number,
+    expiresOn?: string,
+  ) {
     if (busy) return;
-    const delta = Number(quantity) * (direction === "add" ? 1 : -1);
-    if (!credits || !Number.isInteger(delta) || delta === 0 || !note.trim()) {
-      setError("回数と理由を入力してください。");
-      return;
-    }
     setBusy(true);
-    setSaved(false);
     setError("");
 
-    const selection = JSON.stringify([customerId, delta, note.trim()]);
+    const selection = JSON.stringify([
+      customerId,
+      delta,
+      reason,
+      grantId,
+      expiresOn,
+    ]);
     if (previousRequest.current?.selection !== selection) {
       previousRequest.current = { selection, id: crypto.randomUUID() };
     }
@@ -96,7 +121,9 @@ export default function MakeupCreditsPanel({
         headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify({
           quantity: delta,
-          note: note.trim(),
+          note: reason,
+          grantId,
+          expiryDate: expiresOn,
           requestId: previousRequest.current.id,
         }),
       });
@@ -106,10 +133,9 @@ export default function MakeupCreditsPanel({
       }
       if (!response.ok) throw new Error("Could not save makeup credits");
       setCredits(await response.json());
-      setQuantity("1");
+      setSelectedId("");
       setNote("");
       previousRequest.current = null;
-      setSaved(true);
       router.refresh();
     } catch {
       setError("振替残数を更新できませんでした。");
@@ -118,48 +144,55 @@ export default function MakeupCreditsPanel({
     }
   }
 
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!note.trim()) {
+      setError("理由を入力してください。");
+      return;
+    }
+    void adjust(1, note.trim(), undefined, expiryDate);
+  }
+
+  async function remove(grantId: number) {
+    if (!(await confirmAlert("この振替枠を削除しますか？", "ja"))) return;
+    await adjust(-1, "管理者による削除", grantId);
+  }
+
   return (
-    <section className={styles.panel} aria-labelledby="makeup-credit-title">
-      <div className={styles.summary}>
-        <h2 id="makeup-credit-title">振替残数</h2>
-        {credits && <strong>{credits.remaining} 回</strong>}
-      </div>
-      {error && <p role="alert">{error}</p>}
-      {saved && <p role="status">振替残数を更新しました。</p>}
-      {!credits && !error && <p role="status">読み込み中…</p>}
-      {credits && (
-        <>
-          <p>
-            インポート・管理者調整で付与した回数。通常のキャンセルによる振替はクラスカレンダーで確認できます。
-          </p>
+    <>
+      {children}
+      <section
+        className={styles.panel}
+        aria-label="振替の追加・削除（管理者専用）"
+      >
+        <h3>振替の追加・削除（管理者専用）</h3>
+        {error && <p role="alert">{error}</p>}
+        <div className={styles.actions} role="group" aria-label="振替枠の操作">
+          <button
+            type="button"
+            aria-pressed={operation === "add"}
+            disabled={busy}
+            onClick={() => {
+              setOperation("add");
+              setError("");
+            }}
+          >
+            追加
+          </button>
+          <button
+            type="button"
+            aria-pressed={operation === "remove"}
+            disabled={busy}
+            onClick={() => {
+              setOperation("remove");
+              setError("");
+            }}
+          >
+            削除
+          </button>
+        </div>
+        {operation === "add" ? (
           <form className={styles.form} onSubmit={save}>
-            <label>
-              操作
-              <select
-                value={direction}
-                onChange={(event) => setDirection(event.target.value)}
-                disabled={busy}
-              >
-                <option value="add">追加</option>
-                <option value="subtract">減算</option>
-              </select>
-            </label>
-            <label>
-              回数
-              <input
-                type="number"
-                min={1}
-                max={
-                  direction === "add"
-                    ? 2_147_483_647
-                    : Math.max(1, credits.remaining)
-                }
-                required
-                value={quantity}
-                onChange={(event) => setQuantity(event.target.value)}
-                disabled={busy}
-              />
-            </label>
             <label className={styles.note}>
               理由
               <input
@@ -170,15 +203,64 @@ export default function MakeupCreditsPanel({
                 disabled={busy}
               />
             </label>
-            <button
-              type="submit"
-              disabled={
-                busy || (direction === "subtract" && credits.remaining === 0)
-              }
-            >
-              反映
+            <label>
+              有効期限
+              <input
+                type="date"
+                required
+                min={jstDateInput.format(new Date())}
+                value={expiryDate}
+                onChange={(event) => setExpiryDate(event.target.value)}
+                disabled={busy}
+              />
+            </label>
+            <button type="submit" disabled={busy}>
+              追加
             </button>
           </form>
+        ) : (
+          <form
+            className={styles.form}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (selected) void remove(selected.id);
+            }}
+          >
+            <label className={styles.note}>
+              削除する振替枠
+              <select
+                value={selectedId}
+                onChange={(event) => setSelectedId(event.target.value)}
+                disabled={busy || grants.length === 0}
+              >
+                <option value="">
+                  {grants.length
+                    ? "選択してください"
+                    : "削除できる振替枠がありません"}
+                </option>
+                {grants.map((grant) => {
+                  const source =
+                    grant.kind === "imported" ? "移行分" : "管理者調整";
+                  return (
+                    <option key={grant.id} value={grant.id}>
+                      {source} · {displayDate.format(new Date(grant.expiresAt))}
+                      まで
+                      {grant.note ? ` · ${grant.note}` : ""} · #{grant.id}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+            <button
+              type="submit"
+              className={styles.danger}
+              disabled={busy || !selected}
+            >
+              削除
+            </button>
+          </form>
+        )}
+        {credits && (
           <details className={styles.history}>
             <summary>振替残数の履歴</summary>
             {credits.history.length ? (
@@ -222,8 +304,8 @@ export default function MakeupCreditsPanel({
               <p>履歴はまだありません。</p>
             )}
           </details>
-        </>
-      )}
-    </section>
+        )}
+      </section>
+    </>
   );
 }

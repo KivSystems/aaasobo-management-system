@@ -1154,7 +1154,7 @@ describe("POST /admins/import/execute", () => {
 });
 
 describe("makeup balances in replacement imports", () => {
-  it("adds one grant from the optional customer balance column", async () => {
+  it("adds one grant per credit from the optional customer balance column", async () => {
     const files = buildMinimalNormalizedFiles();
     files["customers.csv"] = files["customers.csv"]
       .replace("has_seen_welcome", "has_seen_welcome,makeup_credit_count")
@@ -1166,7 +1166,6 @@ describe("makeup balances in replacement imports", () => {
     });
     expect(entry).toMatchObject({
       kind: "imported",
-      quantity: 3,
       customer: { email: "customer.one@example.com" },
     });
     expect(entry.expiresAt!.getTime() - entry.createdAt.getTime()).toBe(
@@ -1174,7 +1173,7 @@ describe("makeup balances in replacement imports", () => {
     );
 
     await executeNormalizedImportFiles(files);
-    expect(await prisma.makeupCreditEntry.count()).toBe(1);
+    expect(await prisma.makeupCreditEntry.count()).toBe(3);
   });
 
   it("rejects a negative imported balance", () => {

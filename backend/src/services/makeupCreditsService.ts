@@ -1,16 +1,12 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../prisma/prismaClient";
-import { nHoursLater } from "../utils/dateUtils";
+import { nHoursLater, toJstDateKey } from "../utils/dateUtils";
 
+export const MAX_IMPORTED_MAKEUP_CREDITS = 10_000;
 export const MAX_MAKEUP_CREDITS = 2_147_483_647;
 
-export const importMakeupGrant = (
-  customerId: number,
-  quantity: number,
-  asOf: Date,
-) => ({
+export const importMakeupGrant = (customerId: number, asOf: Date) => ({
   customerId,
-  quantity,
   kind: "imported" as const,
   createdAt: asOf,
   expiresAt: nHoursLater(180 * 24, asOf),
@@ -30,26 +26,21 @@ export const getMakeupGrants = async (
   tx: Prisma.TransactionClient = prisma,
 ) => {
   const grants = await tx.makeupCreditEntry.findMany({
-    where: { customerId, expiresAt: { gt: expiresAfter } },
+    where: { customerId, expiresAt: { gt: expiresAfter }, offset: null },
     select: {
       id: true,
-      quantity: true,
+      kind: true,
       expiresAt: true,
-      offsets: { select: { quantity: true } },
     },
     orderBy: [{ expiresAt: "asc" }, { id: "asc" }],
   });
 
-  return grants
-    .map(({ id, expiresAt, quantity, offsets }) => ({
-      id,
-      expiresAt: expiresAt!,
-      remaining: offsets.reduce(
-        (total, offset) => total + offset.quantity,
-        quantity,
-      ),
-    }))
-    .filter(({ remaining }) => remaining > 0);
+  return grants.map(({ id, expiresAt, kind }) => ({
+    id,
+    imported: kind === "imported",
+    expiresAt: expiresAt!,
+    remaining: 1,
+  }));
 };
 
 export const getMakeupSubscription = (
@@ -82,7 +73,6 @@ export const getMakeupCreditHistory = async (customerId: number) => {
       select: {
         id: true,
         kind: true,
-        quantity: true,
         expiresAt: true,
         createdAt: true,
         note: true,
@@ -99,18 +89,21 @@ export const getMakeupCreditHistory = async (customerId: number) => {
       .filter((entry) => entry.expiresAt && entry.expiresAt > now)
       .map((entry) => entry.id),
   );
-  const remaining = entries.reduce(
-    (total, entry) =>
-      activeGrantIds.has(entry.grantId ?? entry.id)
-        ? total + entry.quantity
-        : total,
-    0,
-  );
+  const consumedGrantIds = new Set(entries.map(({ grantId }) => grantId));
+  const grants = entries
+    .filter(({ id }) => activeGrantIds.has(id) && !consumedGrantIds.has(id))
+    .map(({ id, kind, note, expiresAt }) => ({
+      id,
+      kind,
+      note,
+      expiresAt: expiresAt!,
+    }));
   const history = entries.map(({ grantId: _grantId, ...entry }) => ({
     ...entry,
+    quantity: _grantId === null ? 1 : -1,
     note: entry.kind === "booked" ? null : entry.note,
   }));
-  return { remaining, history };
+  return { remaining: grants.length, grants, history };
 };
 
 export const adjustMakeupCredits = (
@@ -119,6 +112,8 @@ export const adjustMakeupCredits = (
   quantity: number,
   note: string,
   requestId: string,
+  grantId?: number,
+  expiryDate?: string,
 ) =>
   prisma.$transaction(async (tx) => {
     await lockMakeupCredits(tx, customerId);
@@ -128,77 +123,67 @@ export const adjustMakeupCredits = (
     });
     if (!customer) return "missing";
 
+    if (quantity !== (grantId === undefined ? 1 : -1)) return "invalid";
+    const now = new Date();
+    const today = toJstDateKey(now);
+    const expiresAt = expiryDate
+      ? new Date(`${expiryDate}T23:59:59.999+09:00`)
+      : new Date(
+          `${toJstDateKey(nHoursLater(180 * 24, now))}T23:59:59.999+09:00`,
+        );
+    if (
+      expiryDate &&
+      (grantId !== undefined ||
+        Number.isNaN(expiresAt.getTime()) ||
+        toJstDateKey(expiresAt) !== expiryDate)
+    )
+      return "invalid";
+
     const requestKey = `adjust:${requestId}`;
-    const fingerprint = JSON.stringify([adminId, quantity, note]);
     const existing = await tx.makeupCreditEntry.findUnique({
       where: { customerId_requestKey: { customerId, requestKey } },
-      select: { note: true, adminId: true },
     });
-
     if (existing) {
-      const entries = await tx.makeupCreditEntry.findMany({
-        where: {
-          customerId,
-          OR: [
-            { requestKey },
-            { requestKey: { startsWith: `${requestKey}:` } },
-          ],
-        },
-        select: { quantity: true },
-      });
-      const initialQuantity = entries.reduce(
-        (total, entry) => total + entry.quantity,
-        0,
-      );
-      return JSON.stringify([
-        existing.adminId,
-        initialQuantity,
-        existing.note,
-      ]) === fingerprint
+      return existing.adminId === adminId &&
+        existing.grantId === (grantId ?? null) &&
+        existing.note === note &&
+        (!expiryDate || existing.expiresAt?.getTime() === expiresAt.getTime())
         ? "saved"
         : "conflict";
     }
 
-    const now = new Date();
-    const grants = await getMakeupGrants(customerId, now, tx);
-    const remaining = grants.reduce(
-      (total, grant) => total + grant.remaining,
-      0,
-    );
-    if (remaining + quantity < 0 || remaining + quantity > MAX_MAKEUP_CREDITS)
-      return "invalid";
-
-    if (quantity > 0) {
+    if (expiryDate && expiryDate < today) return "invalid";
+    if (grantId !== undefined) {
+      const grant = await tx.makeupCreditEntry.findFirst({
+        where: {
+          id: grantId,
+          customerId,
+          expiresAt: { gt: now },
+          offset: null,
+        },
+      });
+      if (!grant) return "invalid";
       await tx.makeupCreditEntry.create({
         data: {
-          ...importMakeupGrant(customerId, quantity, now),
+          customerId,
+          adminId,
+          note,
+          requestKey,
+          kind: "reduced",
+          grantId,
+        },
+      });
+    } else {
+      await tx.makeupCreditEntry.create({
+        data: {
+          ...importMakeupGrant(customerId, now),
+          expiresAt,
           kind: "granted",
           adminId,
           note,
           requestKey,
         },
       });
-      return "saved";
     }
-
-    let toReduce = -quantity;
-    const entries: Prisma.MakeupCreditEntryCreateManyInput[] = [];
-    for (const grant of grants) {
-      const reduction = Math.min(toReduce, grant.remaining);
-      entries.push({
-        customerId,
-        adminId,
-        note,
-        requestKey: entries.length
-          ? `${requestKey}:${entries.length}`
-          : requestKey,
-        kind: "reduced",
-        grantId: grant.id,
-        quantity: -reduction,
-      });
-      toReduce -= reduction;
-      if (toReduce === 0) break;
-    }
-    await tx.makeupCreditEntry.createMany({ data: entries });
     return "saved";
   });

@@ -63,6 +63,13 @@
   height: 600px;
 }
 
+.rebooking,
+.monthlyBooking {
+  > .modalContent > .closeButton {
+    inset-inline-end: $space-4;
+  }
+}
+
 .monthlyBooking {
   .modalContent {
     width: 38rem;

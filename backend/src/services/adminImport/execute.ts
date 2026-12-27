@@ -6,7 +6,10 @@ import { InstructorBirthday } from "../../../../shared/schemas/instructors";
 import JSZip from "jszip";
 import { InstructorProgram, Prisma, Status } from "@prisma/client";
 import { prisma } from "../../../prisma/prismaClient";
-import { importMakeupGrant, MAX_MAKEUP_CREDITS } from "../makeupCreditsService";
+import {
+  importMakeupGrant,
+  MAX_IMPORTED_MAKEUP_CREDITS,
+} from "../makeupCreditsService";
 import { hashPassword } from "../../utils/commonUtils";
 import {
   MANDATORY_NORMALIZED_FILES,
@@ -739,14 +742,15 @@ export function validateNormalizedImportFiles(
     const creditCount = row.data.makeup_credit_count;
     if (
       creditCount &&
-      (!/^\d+$/.test(creditCount) || Number(creditCount) > MAX_MAKEUP_CREDITS)
+      (!/^\d+$/.test(creditCount) ||
+        Number(creditCount) > MAX_IMPORTED_MAKEUP_CREDITS)
     ) {
       addIssue(
         issues,
         "customers.csv",
         row.rowNumber,
         "makeup_credit_count",
-        `Expected a whole number from 0 to ${MAX_MAKEUP_CREDITS}`,
+        `Expected a whole number from 0 to ${MAX_IMPORTED_MAKEUP_CREDITS}`,
       );
     }
     assertRequired(
@@ -2074,7 +2078,9 @@ async function insertValidatedRows(tx: TxClient, parsed: ParsedNormalizedRows) {
   const grants = parsed["customers.csv"].flatMap((row, index) => {
     const quantity = Number(row.data.makeup_credit_count || 0);
     return quantity > 0
-      ? [importMakeupGrant(customerIds[index], quantity, importStartedAt)]
+      ? Array.from({ length: quantity }, () =>
+          importMakeupGrant(customerIds[index], importStartedAt),
+        )
       : [];
   });
   if (grants.length) await tx.makeupCreditEntry.createMany({ data: grants });

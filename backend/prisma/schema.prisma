@@ -92,24 +92,22 @@ enum MakeupCreditKind {
 }
 
 model MakeupCreditEntry {
-  id             Int                 @id @default(autoincrement())
+  id             Int                @id @default(autoincrement())
   customerId     Int
-  customer       Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer       Customer           @relation(fields: [customerId], references: [id], onDelete: Cascade)
   kind           MakeupCreditKind
-  quantity       Int
   expiresAt      DateTime?
-  grantId        Int?
-  grant          MakeupCreditEntry?  @relation("MakeupCreditGrant", fields: [grantId], references: [id], onDelete: Cascade)
-  offsets        MakeupCreditEntry[] @relation("MakeupCreditGrant")
-  bookingClassId Int?                @unique
+  grantId        Int?               @unique
+  grant          MakeupCreditEntry? @relation("MakeupCreditGrant", fields: [grantId], references: [id], onDelete: Cascade)
+  offset         MakeupCreditEntry? @relation("MakeupCreditGrant")
+  bookingClassId Int?               @unique
   adminId        Int?
   requestKey     String?
   note           String?
-  createdAt      DateTime            @default(now())
+  createdAt      DateTime           @default(now())
 
   @@unique([customerId, requestKey])
   @@index([customerId, id])
-  @@index([grantId])
 }
 
 model Class {

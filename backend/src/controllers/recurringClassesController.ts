@@ -44,7 +44,7 @@ async function authorizeSubscription(
     res.sendStatus(403);
     return false;
   }
-  return true;
+  return target;
 }
 
 function handleRegularClassError(error: unknown, res: Response): Response {
@@ -54,6 +54,7 @@ function handleRegularClassError(error: unknown, res: Response): Response {
   if (err.message === "Schedule changed. Review the preview again.")
     return res.status(409).json({ message: err.message });
   const businessLogicErrors = [
+    "Select at least one child from each participating household",
     "Instructor is not available at the requested time slot",
     "Instructor schedule not found",
     "Only Asia/Tokyo timezone is supported",
@@ -97,11 +98,16 @@ export const getRegularClassesBySubscriptionIdController = async (
   res: Response,
 ) => {
   try {
-    if (!(await authorizeSubscription(req, res, req.query.subscriptionId)))
-      return;
+    const subscription = await authorizeSubscription(
+      req,
+      res,
+      req.query.subscriptionId,
+    );
+    if (!subscription) return;
     const recurringClasses = await getRegularClassesBySubscriptionId(
       req.query.subscriptionId,
       req.query.status,
+      subscription.customerId,
     );
 
     res.json({ recurringClasses });
@@ -117,10 +123,15 @@ export const getRecurringClassesHistoryCountController = async (
   res: Response,
 ) => {
   try {
-    if (!(await authorizeSubscription(req, res, req.query.subscriptionId)))
-      return;
+    const subscription = await authorizeSubscription(
+      req,
+      res,
+      req.query.subscriptionId,
+    );
+    if (!subscription) return;
     const count = await getRecurringClassesHistoryCountBySubscriptionId(
       req.query.subscriptionId,
+      subscription.customerId,
     );
     res.status(200).json({ count });
   } catch (error) {

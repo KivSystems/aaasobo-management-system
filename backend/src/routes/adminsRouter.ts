@@ -1196,16 +1196,22 @@ const validatedRouteConfigs = {
   "/subscription-list": [getAllSubscriptionsConfig],
 } as const;
 
-const makeupAdjustmentSchema = z.object({
-  quantity: z
-    .number()
-    .int()
-    .min(-MAX_MAKEUP_CREDITS)
-    .max(MAX_MAKEUP_CREDITS)
-    .refine((value) => value !== 0),
-  note: z.string().trim().min(1).max(200),
-  requestId: z.uuid(),
-});
+const makeupAdjustmentSchema = z
+  .object({
+    quantity: z
+      .number()
+      .int()
+      .min(-MAX_MAKEUP_CREDITS)
+      .max(MAX_MAKEUP_CREDITS)
+      .refine((value) => value !== 0),
+    note: z.string().trim().min(1).max(200),
+    requestId: z.uuid(),
+    expiryDate: z.iso.date().optional(),
+    grantId: z.number().int().positive().max(MAX_MAKEUP_CREDITS).optional(),
+  })
+  .refine(({ grantId, quantity }) =>
+    grantId === undefined ? quantity === 1 : quantity < 0,
+  );
 
 export const adminsRouter = express.Router();
 adminsRouter.get(
@@ -1232,13 +1238,16 @@ adminsRouter.post(
     if (!customerId.success || !adjustment.success || !req.user)
       return res.sendStatus(400);
     try {
-      const { quantity, note, requestId } = adjustment.data;
+      const { quantity, note, requestId, grantId, expiryDate } =
+        adjustment.data;
       const result = await adjustMakeupCredits(
         customerId.data.id,
         Number(req.user.id),
         quantity,
         note,
         requestId,
+        grantId,
+        expiryDate,
       );
       if (result === "missing") return res.sendStatus(404);
       if (result === "invalid" || result === "conflict")

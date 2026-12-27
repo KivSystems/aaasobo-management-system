@@ -140,6 +140,14 @@ type RecurringClasses = {
 };
 
 type RecurringClass = {
+  groupSelection?: {
+    households: {
+      id: number;
+      name: string;
+      children: Pick<Child, "id" | "name">[];
+    }[];
+    selectedChildIds: number[];
+  };
   isGroup?: boolean;
   id: number;
   dateTime: string;
@@ -394,6 +402,7 @@ type RebookableClass = {
   groupChildIds?: number[];
   id: number;
   makeupCreditCount?: number;
+  makeupCreditImported?: boolean;
   rebookableUntil: Date;
   classCode: string;
   isFreeTrial: boolean;

@@ -645,6 +645,7 @@ export const getRebookableClasses = async (customerId: number) => {
         isFreeTrial: false,
         subscription: makeupSubscription,
         makeupCreditCount: grant.remaining,
+        makeupCreditImported: grant.imported,
       }))
     : [];
   return [
@@ -1055,7 +1056,6 @@ export const bookWithMakeupCredit = async ({
       data: {
         customerId,
         kind: "booked",
-        quantity: -1,
         grantId,
         bookingClassId: booking.id,
         requestKey,

@@ -92,6 +92,10 @@ export default function EditRegularClassModal({
         language === "ja"
           ? "プランの開始日以降を選択してください。"
           : "Please choose a date on or after the subscription starts.",
+      "Select at least one child from each participating household":
+        language === "ja"
+          ? "参加家庭ごとにお子さまを1人以上選択してください。"
+          : "Select at least one child from each participating household.",
       "Schedule changed. Review the preview again.":
         language === "ja"
           ? "予定が変更されています。プレビューを確認し直してください。"
@@ -178,7 +182,9 @@ export default function EditRegularClassModal({
       const currentChildrenIds = recurringClass.recurringClassAttendance.map(
         (att) => att.children.id,
       );
-      setSelectedChildrenIds(currentChildrenIds);
+      setSelectedChildrenIds(
+        recurringClass.groupSelection?.selectedChildIds ?? currentChildrenIds,
+      );
     }
 
     // Set current schedule slot as default
@@ -402,6 +408,13 @@ export default function EditRegularClassModal({
               timeStyle: "short",
             }).format(new Date(confirmation.preview.effectiveAt))}
           </p>
+          {recurringClass?.isGroup && (
+            <p>
+              {language === "ja"
+                ? "この変更はグループ全員の定期クラスに反映されます。"
+                : "This changes the regular schedule for everyone in the group."}
+            </p>
+          )}
           <ScheduleChangeCalendar
             calendar={confirmation.preview.calendar}
             timeZone={timeZone}
@@ -520,7 +533,11 @@ export default function EditRegularClassModal({
               <h3>{messages.children}</h3>
               <span className={styles.selectedValue}>
                 {selectedChildrenIds.length > 0
-                  ? `${allChildren
+                  ? `${(
+                      recurringClass?.groupSelection?.households.flatMap(
+                        ({ children }) => children,
+                      ) ?? allChildren
+                    )
                       .filter((child) => selectedChildrenIds.includes(child.id))
                       .map((child) => child.name)
                       .join(", ")} (${
@@ -545,18 +562,31 @@ export default function EditRegularClassModal({
             </div>
             {editingChildren && (
               <div className={styles.sectionContent}>
-                <div className={styles.childrenGrid}>
-                  {allChildren.map((child) => (
-                    <label key={child.id} className={styles.childCheckbox}>
-                      <input
-                        type="checkbox"
-                        checked={selectedChildrenIds.includes(child.id)}
-                        onChange={() => handleChildChange(child.id)}
-                      />
-                      <span className={styles.childName}>{child.name}</span>
-                    </label>
-                  ))}
-                </div>
+                {(
+                  recurringClass?.groupSelection?.households ?? [
+                    { id: customerId, name: "", children: allChildren },
+                  ]
+                ).map((household) => (
+                  <fieldset
+                    key={household.id}
+                    className={styles.childHousehold}
+                    aria-label={household.name || messages.children}
+                  >
+                    {household.name && <legend>{household.name}</legend>}
+                    <div className={styles.childrenGrid}>
+                      {household.children.map((child) => (
+                        <label key={child.id} className={styles.childCheckbox}>
+                          <input
+                            type="checkbox"
+                            checked={selectedChildrenIds.includes(child.id)}
+                            onChange={() => handleChildChange(child.id)}
+                          />
+                          <span className={styles.childName}>{child.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                ))}
                 <div className={styles.childrenActions}>
                   <button
                     onClick={() => setEditingChildren(false)}

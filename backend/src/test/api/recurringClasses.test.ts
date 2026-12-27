@@ -1040,6 +1040,70 @@ describe("regular class calendar preview", () => {
     return { ...core, cookie, series, data, url, preview };
   }
 
+  it("lets a guest move the group schedule while keeping the roster private and intact", async () => {
+    const f = await fixture();
+    const guest = await createCustomer();
+    const guestChild = await createChild(guest.id);
+    const replacementChild = await createChild(guest.id);
+    const ids = [...f.children.map(({ id }) => id), guestChild.id];
+    await prisma.recurringClass.update({
+      where: { id: f.series.id },
+      data: {
+        isGroup: true,
+        recurringClassAttendance: {
+          create: ids.map((childrenId) => ({ childrenId })),
+        },
+      },
+    });
+    const data = {
+      ...f.data,
+      customerId: guest.id,
+      childrenIds: [...f.children.map(({ id }) => id), replacementChild.id],
+    };
+    const cookie = await generateAuthCookie(guest.id, "customer");
+    const { body: preview } = await request(server)
+      .post(`${f.url}/preview`)
+      .set("Cookie", cookie)
+      .send(data)
+      .expect(200);
+    expect(
+      preview.calendar.after.some((event: { childrenIds: number[] }) =>
+        event.childrenIds.includes(replacementChild.id),
+      ),
+    ).toBe(true);
+    for (const event of preview.calendar.after) {
+      expect(event.childrenIds).toEqual([replacementChild.id]);
+    }
+    const { body } = await request(server)
+      .put(f.url)
+      .set("Cookie", cookie)
+      .send({ ...data, previewToken: preview.previewToken })
+      .expect(200);
+    const expectedIds = [
+      ...f.children.map(({ id }) => id),
+      replacementChild.id,
+    ];
+    const replacement = await prisma.recurringClass.findUniqueOrThrow({
+      where: { id: body.newRecurringClass.id },
+      include: {
+        recurringClassAttendance: true,
+        classes: { include: { classAttendance: true } },
+      },
+    });
+    expect(replacement.isGroup).toBe(true);
+    expect(replacement.subscriptionId).toBe(f.subscription.id);
+    expect(
+      replacement.recurringClassAttendance.map(({ childrenId }) => childrenId),
+    ).toEqual(expect.arrayContaining(expectedIds));
+    expect(replacement.classes.length).toBeGreaterThan(0);
+    for (const occurrence of replacement.classes) {
+      expect(occurrence.isGroup).toBe(true);
+      expect(
+        occurrence.classAttendance.map(({ childrenId }) => childrenId),
+      ).toEqual(expect.arrayContaining(expectedIds));
+    }
+  });
+
   it.each(["adapter", "prisma"])(
     "retries a %s serialization failure with exactly one version, history and outbox",
     async (kind) => {

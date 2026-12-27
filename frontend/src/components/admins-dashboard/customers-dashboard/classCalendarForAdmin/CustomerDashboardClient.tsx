@@ -6,7 +6,6 @@ import CustomerProfile from "@/components/customers-dashboard/profile/CustomerPr
 import ChildrenProfiles from "@/components/customers-dashboard/children-profiles/ChildrenProfiles";
 import RegularClasses from "@/components/customers-dashboard/regular-classes/RegularClasses";
 import { useTabSelect } from "@/hooks/useTabSelect";
-import MakeupCreditsPanel from "./MakeupCreditsPanel";
 import Loading from "@/components/elements/loading/Loading";
 
 function CustomerDashboardClient({
@@ -77,13 +76,10 @@ function CustomerDashboardClient({
     {
       label: "お客さまプロフィール",
       content: (
-        <>
-          <CustomerProfile
-            customerProfile={customerProfile}
-            userSessionType={userSessionType}
-          />
-          <MakeupCreditsPanel customerId={customerId} />
-        </>
+        <CustomerProfile
+          customerProfile={customerProfile}
+          userSessionType={userSessionType}
+        />
       ),
     },
     {

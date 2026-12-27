@@ -120,6 +120,7 @@ export const RebookableClassesResponse = z
         .describe("Rebookable until date"),
       classCode: z.string().describe("Class code"),
       makeupCreditCount: z.number().int().positive().optional(),
+      makeupCreditImported: z.boolean().optional(),
       isFreeTrial: z.boolean().describe("Whether this is a free trial class"),
       subscription: SubscriptionResponse.nullable(),
       isGroup: z.boolean().optional(),

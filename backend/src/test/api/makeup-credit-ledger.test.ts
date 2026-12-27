@@ -39,7 +39,7 @@ async function bookingFixture() {
   });
   const child = await createChild(customer.id);
   const grant = await prisma.makeupCreditEntry.create({
-    data: importMakeupGrant(customer.id, 1, new Date()),
+    data: importMakeupGrant(customer.id, new Date()),
   });
   const instructors = await Promise.all([
     createInstructor({ ...generateTestInstructor(), englishBackground: 0 }),
@@ -72,47 +72,59 @@ async function bookingFixture() {
 }
 
 describe("makeup credit ledger", () => {
-  it("uses the earliest expiring grants first and replays adjustments once", async () => {
+  it("replays a one-credit grant only once", async () => {
     const customer = await createCustomer();
-    const older = await prisma.makeupCreditEntry.create({
-      data: importMakeupGrant(customer.id, 1, new Date(Date.now() - 86400000)),
-    });
-    const grantRequest = randomUUID();
-    expect(
-      await adjustMakeupCredits(customer.id, 1, 2, "補填", grantRequest),
-    ).toBe("saved");
-    expect(
-      await adjustMakeupCredits(customer.id, 1, 2, "補填", grantRequest),
-    ).toBe("saved");
     const request = randomUUID();
-    expect(await adjustMakeupCredits(customer.id, 1, -2, "訂正", request)).toBe(
+    expect(await adjustMakeupCredits(customer.id, 1, 1, "補填", request)).toBe(
       "saved",
     );
-    expect(await adjustMakeupCredits(customer.id, 1, -2, "訂正", request)).toBe(
+    expect(await adjustMakeupCredits(customer.id, 1, 1, "補填", request)).toBe(
       "saved",
     );
-    expect(await adjustMakeupCredits(customer.id, 1, -1, "訂正", request)).toBe(
-      "conflict",
-    );
-    expect(
-      await adjustMakeupCredits(customer.id, 1, -2, "訂正", randomUUID()),
-    ).toBe("invalid");
-    const history = await getMakeupCreditHistory(customer.id);
-    expect(history?.remaining).toBe(1);
-    expect(history?.history).toHaveLength(4);
-    expect(
-      await prisma.makeupCreditEntry.count({
-        where: { grantId: older.id, quantity: -1 },
+    expect((await getMakeupCreditHistory(customer.id))?.remaining).toBe(1);
+  });
+
+  it("removes only the selected grant and rejects a stale or foreign balance", async () => {
+    const customer = await createCustomer();
+    const other = await createCustomer();
+    const [older, selected] = await Promise.all([
+      prisma.makeupCreditEntry.create({
+        data: importMakeupGrant(customer.id, new Date(Date.now() - 86400000)),
       }),
-    ).toBe(1);
+      prisma.makeupCreditEntry.create({
+        data: importMakeupGrant(customer.id, new Date()),
+      }),
+    ]);
+    const requestId = randomUUID();
+    const remove = (customerId: number, quantity: number, grantId: number) =>
+      adjustMakeupCredits(customerId, 1, quantity, "削除", requestId, grantId);
+    expect(await remove(other.id, -1, selected.id)).toBe("invalid");
+    expect(await remove(customer.id, -2, selected.id)).toBe("invalid");
+    expect(await remove(customer.id, -1, selected.id)).toBe("saved");
+    expect(await remove(customer.id, -1, selected.id)).toBe("saved");
+    expect(await remove(customer.id, -1, older.id)).toBe("conflict");
+    expect(
+      await prisma.makeupCreditEntry.findMany({
+        where: { customerId: customer.id, kind: "reduced" },
+        select: { grantId: true },
+      }),
+    ).toEqual([{ grantId: selected.id }]);
+    expect((await getMakeupCreditHistory(customer.id))?.remaining).toBe(1);
   });
 
   it("retains ledger entries until the customer record is permanently removed", async () => {
     const customer = await createCustomer();
     const grant = await prisma.makeupCreditEntry.create({
-      data: importMakeupGrant(customer.id, 2, new Date()),
+      data: importMakeupGrant(customer.id, new Date()),
     });
-    await adjustMakeupCredits(customer.id, 1, -1, "訂正", randomUUID());
+    await adjustMakeupCredits(
+      customer.id,
+      1,
+      -1,
+      "訂正",
+      randomUUID(),
+      grant.id,
+    );
     expect(
       await prisma.makeupCreditEntry.count({
         where: { customerId: customer.id },
