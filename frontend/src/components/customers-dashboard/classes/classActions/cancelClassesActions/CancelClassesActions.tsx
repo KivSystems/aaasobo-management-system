@@ -1,30 +1,23 @@
 import CancelClassesModalController from "./cancelClassesModalController/CancelClassesModalController";
-import { getUpcomingClasses } from "@/lib/api/customersApi";
-import { getCookie } from "../../../../../proxy";
 
-export default async function CancelClassesActions({
+export default function CancelClassesActions({
   customerId,
   userSessionType,
   terminationAt,
+  hasUpcomingClasses,
 }: {
   customerId: number;
   userSessionType: UserType;
   terminationAt: string | null;
+  hasUpcomingClasses: boolean;
 }) {
-  // Get the cookies from the request headers
-  const cookie = await getCookie();
-
-  const upcomingClasses: UpcomingClass[] | [] = await getUpcomingClasses(
-    customerId,
-    cookie,
-  );
-
   return (
     <CancelClassesModalController
+      key={customerId}
       customerId={customerId}
-      upcomingClasses={upcomingClasses}
       userSessionType={userSessionType}
       terminationAt={terminationAt}
+      hasUpcomingClasses={hasUpcomingClasses}
     />
   );
 }

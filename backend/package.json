@@ -15,7 +15,7 @@
     "prisma:init": "prisma generate && npx prisma migrate reset --force && npm run db:bootstrap",
     "fixture:generate:normalized-import": "ts-node ./src/seed/generateNormalizedImportFixture.ts",
     "fixture:generate:incremental-import": "ts-node ./src/seed/generateIncrementalImportFixture.ts",
-    "test": "prisma generate && vitest run src/test/api",
+    "test": "prisma generate && vitest run src/test/api src/test/services src/test/concurrency src/test/simulation",
     "test:api": "prisma generate && vitest run src/test/api",
     "test:performance": "prisma generate && vitest run src/test/performance",
     "build": "cd ../shared && npm install && cd ../backend && prisma generate && npm run db:migrate && npm run db:bootstrap",

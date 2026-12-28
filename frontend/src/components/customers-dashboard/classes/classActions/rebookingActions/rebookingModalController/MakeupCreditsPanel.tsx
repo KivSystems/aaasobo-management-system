@@ -54,9 +54,11 @@ const defaultExpiry = () =>
 export default function MakeupCreditsPanel({
   customerId,
   children,
+  onRefresh,
 }: {
   customerId: number;
   children: ReactNode;
+  onRefresh: () => void;
 }) {
   const router = useRouter();
   const [credits, setCredits] = useState<CreditHistory>();
@@ -137,6 +139,7 @@ export default function MakeupCreditsPanel({
       setNote("");
       previousRequest.current = null;
       router.refresh();
+      onRefresh();
     } catch {
       setError("振替残数を更新できませんでした。");
     } finally {

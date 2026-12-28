@@ -147,6 +147,15 @@ describe("twice-monthly regular class bookings", () => {
       .query({ customerId: monthly.customer.id })
       .set("Cookie", customerCookie);
     expect(response.status).toBe(200);
+    const summary = await request(server)
+      .get(`/customers/${monthly.customer.id}/booking-summary`)
+      .set("Cookie", customerCookie)
+      .expect(200);
+    expect(summary.body).toEqual({
+      rebookableCount: 0,
+      hasMonthlySelection: true,
+      hasChildProfile: true,
+    });
     expect(
       response.body.find((record: { month: string }) => record.month === month),
     ).toMatchObject({

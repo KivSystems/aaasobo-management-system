@@ -1,3 +1,4 @@
+import { BookingSummaryResponse } from "@shared/schemas/customers";
 import { DeleteResponse } from "@shared/schemas/admins";
 import {
   FAILED_TO_FETCH_CHILD_PROFILES,
@@ -232,6 +233,18 @@ export const registerCustomer = async (
       messages: { errorMessage: UNEXPECTED_ERROR_MESSAGE[language] },
     };
   }
+};
+
+export const getBookingSummary = async (customerId: number, cookie: string) => {
+  const response = await fetch(
+    `${BACKEND_ORIGIN}/customers/${customerId}/booking-summary`,
+    {
+      headers: { Cookie: cookie },
+      cache: "no-store",
+    },
+  );
+  if (!response.ok) throw new Error("Failed to fetch booking summary");
+  return BookingSummaryResponse.parse(await response.json());
 };
 
 export const getRebookableClasses = async (

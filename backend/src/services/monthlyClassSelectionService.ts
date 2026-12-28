@@ -353,12 +353,8 @@ export class MonthlyClassSelectionError extends Error {
   }
 }
 
-export async function listMonthlyClassSelections(
-  customerId: number,
-  now = new Date(),
-): Promise<MonthlyClassSelectionOption[]> {
-  const months = getMonthlySelectionMonths(now);
-  const subscriptions = await prisma.subscription.findMany({
+async function getMonthlySubscriptions(customerId: number, months: string[]) {
+  return prisma.subscription.findMany({
     where: {
       customerId,
       plan: { twiceMonthly: true },
@@ -377,6 +373,35 @@ export async function listMonthlyClassSelections(
       },
     },
   });
+}
+
+export async function hasMonthlyClassSelections(
+  customerId: number,
+  now = new Date(),
+) {
+  const months = getMonthlySelectionMonths(now);
+  const subscriptions = await getMonthlySubscriptions(customerId, months);
+  return subscriptions.some((subscription) =>
+    getRecurringClassRoots(subscription).some((root) =>
+      months.some(
+        (month) =>
+          getOccurrences(subscription, month, root.id).length > 0 ||
+          subscription.monthlySelections.some(
+            (record) =>
+              record.recurringClassId === root.id &&
+              record.month.getTime() === getBounds(month).start.getTime(),
+          ),
+      ),
+    ),
+  );
+}
+
+export async function listMonthlyClassSelections(
+  customerId: number,
+  now = new Date(),
+): Promise<MonthlyClassSelectionOption[]> {
+  const months = getMonthlySelectionMonths(now);
+  const subscriptions = await getMonthlySubscriptions(customerId, months);
   const results = await Promise.all(
     subscriptions.flatMap((subscription) =>
       getRecurringClassRoots(subscription).flatMap((root) =>

@@ -605,6 +605,13 @@ describe("GET /recurring-classes", () => {
     expect(historyRes.body.recurringClasses.map((c: any) => c.id)).toEqual([
       history.id,
     ]);
+    const countRes = await request(server)
+      .get(`/recurring-classes/history-count?subscriptionId=${subscription.id}`)
+      .set("Cookie", authCookie)
+      .expect(200);
+    expect(countRes.body).toEqual({
+      count: historyRes.body.recurringClasses.length,
+    });
   });
 
   it("return 400 for invalid status parameter", async () => {

@@ -562,30 +562,65 @@ export const checkDoubleBooking = async (
   return alreadyBookedClass !== null;
 };
 
+function rebookableClassWhere(
+  customerId: number,
+  isFreeTrial: boolean,
+  now: Date,
+): Prisma.ClassWhereInput {
+  return {
+    ...customerClassAccess(customerId),
+    isFreeTrial,
+    status: {
+      in: [
+        "canceledByCustomer",
+        "canceledByInstructor",
+        "canceledByAdmin",
+        "pending",
+      ],
+    },
+    rebookableUntil: {
+      gte: nHoursLater(
+        isFreeTrial ? FREE_TRIAL_BOOKING_HOURS : REGULAR_REBOOKING_HOURS,
+        now,
+      ),
+    },
+  };
+}
+
+export async function getRebookableClassCount(
+  customerId: number,
+  now = new Date(),
+) {
+  const [classes, grants, subscription] = await Promise.all([
+    prisma.class.count({
+      where: {
+        OR: [
+          rebookableClassWhere(customerId, false, now),
+          rebookableClassWhere(customerId, true, now),
+        ],
+      },
+    }),
+    getMakeupGrants(customerId, nHoursLater(REGULAR_REBOOKING_HOURS, now)),
+    getMakeupSubscription(customerId, now),
+  ]);
+  return (
+    classes +
+    (subscription
+      ? grants.reduce((count, grant) => count + grant.remaining, 0)
+      : 0)
+  );
+}
+
 export const getRebookableClasses = async (customerId: number) => {
   // Rebooking is allowed until 3 hours before rebookableUntil.
   // Free trial booking is allowed until 72 hours before rebookableUntil.
 
-  const rebookableFrom = nHoursLater(REGULAR_REBOOKING_HOURS);
-  const freeTrialBookableFrom = nHoursLater(FREE_TRIAL_BOOKING_HOURS);
+  const now = new Date();
+  const rebookableFrom = nHoursLater(REGULAR_REBOOKING_HOURS, now);
 
   // Regular (non-free trial) classes
   const regularClasses = await prisma.class.findMany({
-    where: {
-      ...customerClassAccess(customerId),
-      isFreeTrial: false,
-      status: {
-        in: [
-          "canceledByCustomer",
-          "canceledByInstructor",
-          "canceledByAdmin",
-          "pending",
-        ],
-      },
-      rebookableUntil: {
-        gte: rebookableFrom,
-      },
-    },
+    where: rebookableClassWhere(customerId, false, now),
     include: {
       classAttendance: {
         where: { children: { customerId } },
@@ -602,21 +637,7 @@ export const getRebookableClasses = async (customerId: number) => {
 
   // Free trial classes
   const freeTrialClasses = await prisma.class.findMany({
-    where: {
-      ...customerClassAccess(customerId),
-      isFreeTrial: true,
-      status: {
-        in: [
-          "canceledByCustomer",
-          "canceledByInstructor",
-          "canceledByAdmin",
-          "pending",
-        ],
-      },
-      rebookableUntil: {
-        gte: freeTrialBookableFrom,
-      },
-    },
+    where: rebookableClassWhere(customerId, true, now),
     include: {
       classAttendance: {
         where: { children: { customerId } },
@@ -635,7 +656,7 @@ export const getRebookableClasses = async (customerId: number) => {
 
   const [makeupGrants, makeupSubscription] = await Promise.all([
     getMakeupGrants(customerId, rebookableFrom),
-    getMakeupSubscription(customerId, new Date()),
+    getMakeupSubscription(customerId, now),
   ]);
   const makeupOptions = makeupSubscription
     ? makeupGrants.map((grant) => ({

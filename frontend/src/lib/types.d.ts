@@ -409,14 +409,6 @@ type RebookableClass = {
   subscription: Subscription | null;
 };
 
-type RebookingModalControllerProps = {
-  rebookableClasses: RebookableClass[] | [];
-  hasChildProfile: boolean;
-  userSessionType?: UserType;
-  terminationAt: string | null;
-  modalContent: React.ReactNode;
-};
-
 type RebookingModalProps = {
   adminId?: number;
   userSessionType?: UserType;
