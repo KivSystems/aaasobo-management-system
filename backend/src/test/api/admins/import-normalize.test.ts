@@ -866,6 +866,29 @@ describe("POST /admins/import/execute", () => {
     expect(generated.rows["instructor_schedules.csv"]).toHaveLength(150);
   });
 
+  it("generates an importable 500-household pilot fixture", async () => {
+    const { files, rows } = await generateNormalizedImportFixture({
+      from: "2099-01-01",
+      completedUntil: "2099-01-03",
+      to: "2099-02-07",
+      instructorCount: 50,
+      pilot: true,
+    });
+
+    expect(validateNormalizedImportFiles(files).issues).toEqual([]);
+    expect(rows["customers.csv"]).toHaveLength(500);
+    expect(rows["subscriptions.csv"]).toHaveLength(550);
+    expect(
+      rows["recurring_classes.csv"].filter((row) => row.is_group === "true"),
+    ).toHaveLength(25);
+    expect(
+      rows["customers.csv"].filter((row) => row.makeup_credit_count === "2"),
+    ).toHaveLength(1);
+    expect(
+      rows["instructor_absences.csv"].map(({ program }) => program),
+    ).toEqual(["CLUB", "ALA"]);
+  });
+
   it("generates dense UI-review data with compatible plans and instructors", async () => {
     const generated = await generateNormalizedImportFixture({
       from: "2026-01-01",
