@@ -103,7 +103,7 @@ type RowByFile = {
   "instructor_program_schedules.csv": Record<
     "instructor_ref" | "program" | "weekday" | "start_time" | "effective_from",
     string
-  >;
+  > & { name?: string };
   "events.csv": Record<"event_ref" | "name" | "color", string>;
   "schedules.csv": Record<"schedule_ref" | "date" | "event_ref", string>;
   "system_status.csv": Record<"status", string>;
@@ -148,6 +148,7 @@ type RequiredHeaderKeysFor<K extends NormalizedFileName> = {
 
 const OPTIONAL_TRAILING_HEADER: Partial<Record<NormalizedFileName, string>> = {
   "instructor_absences.csv": "program",
+  "instructor_program_schedules.csv": "name",
   "customers.csv": "makeup_credit_count",
   "plans.csv": "twice_monthly",
   "recurring_classes.csv": "is_group",
@@ -1115,8 +1116,22 @@ export function validateNormalizedImportFiles(
   );
   for (const row of parsed["instructor_program_schedules.csv"]) {
     const file = "instructor_program_schedules.csv";
-    const { instructor_ref, program, weekday, start_time, effective_from } =
-      row.data;
+    const {
+      instructor_ref,
+      program,
+      weekday,
+      start_time,
+      effective_from,
+      name,
+    } = row.data;
+    if (name !== undefined && (!name || name.length > 200))
+      addIssue(
+        issues,
+        file,
+        row.rowNumber,
+        "name",
+        "Name must be 1-200 characters",
+      );
     for (const column of [
       "instructor_ref",
       "program",
@@ -2447,6 +2462,7 @@ async function insertValidatedRows(
       data: programRows.map((row) => ({
         instructorId: instructorIdByRef.get(row.data.instructor_ref)!,
         program: row.data.program as InstructorProgram,
+        name: row.data.name ?? null,
         weekday: Number(row.data.weekday),
         startTime: parseTimeAsDate(row.data.start_time),
         effectiveFrom: new Date(`${row.data.effective_from}T00:00:00+09:00`),

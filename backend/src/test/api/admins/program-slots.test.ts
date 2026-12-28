@@ -33,6 +33,7 @@ const at = (day: string, time = "17:00") => new Date(`${day}T${time}:00+09:00`);
 const rule = (instructorId: number): ProgramSchedule => ({
   instructorId,
   program: "ALA",
+  name: "Story Time",
   weekday: 1,
   startTime: "17:00",
 });
@@ -96,6 +97,10 @@ describe("weekly admin program schedule management", () => {
       .set("Cookie", cookie)
       .expect(200);
     expect(result.body.schedules).toHaveLength(1);
+    expect(result.body.schedules[0].name).toBe("Story Time");
+    expect(
+      (await prisma.instructorProgramSchedule.findFirstOrThrow()).name,
+    ).toBe("Story Time");
     const originalId = result.body.schedules[0].id;
     expect(await prisma.instructorProgramSchedule.count()).toBe(1);
     expect(await prisma.instructorProgramSlot.count()).toBe(0);
@@ -361,8 +366,11 @@ describe("weekly admin program schedule management", () => {
     expect(
       slots
         .filter((slot) => slot.slotType === "program")
-        .map((slot) => slot.start),
-    ).toEqual([at("2027-05-03").toISOString(), at("2027-05-24").toISOString()]);
+        .map((slot) => [slot.start, slot.title]),
+    ).toEqual([
+      [at("2027-05-03").toISOString(), "Story Time"],
+      [at("2027-05-24").toISOString(), "Story Time"],
+    ]);
     expect(
       slots
         .filter((slot) => slot.slotType === "absence")
@@ -443,6 +451,13 @@ describe("weekly admin program schedule management", () => {
       .set("Cookie", cookie)
       .send({ originalId: 999, replacement: rule(instructor.id) })
       .expect(400);
+    for (const name of ["  ", "a".repeat(201)]) {
+      await request(server)
+        .post(endpoint)
+        .set("Cookie", cookie)
+        .send({ schedule: { ...rule(instructor.id), name } })
+        .expect(400);
+    }
     const unauthorized = await generateAuthCookie(instructor.id, "instructor");
     expect(
       (await request(server).get(endpoint).set("Cookie", unauthorized)).status,

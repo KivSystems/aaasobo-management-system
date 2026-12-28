@@ -261,6 +261,7 @@ export const NORMALIZED_HEADERS = {
     "weekday",
     "start_time",
     "effective_from",
+    "name",
   ],
   "events.csv": ["event_ref", "name", "color"],
   "schedules.csv": ["schedule_ref", "date", "event_ref"],

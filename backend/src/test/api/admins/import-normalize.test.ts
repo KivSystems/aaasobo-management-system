@@ -64,7 +64,7 @@ function buildMinimalNormalizedFiles() {
       "instructor_ref,effective_from,effective_to,timezone,weekday,start_time\nIN0001,2025-01-01,2025-12-31,Asia/Tokyo,1,09:00\n",
     "instructor_absences.csv": "instructor_ref,absent_at\n",
     "instructor_program_schedules.csv":
-      "instructor_ref,program,weekday,start_time,effective_from\n",
+      "instructor_ref,program,weekday,start_time,effective_from,name\n",
     "events.csv": "event_ref,name,color\nEV0001,Regular,#00AAFF\n",
     "schedules.csv": "schedule_ref,date,event_ref\nSD0001,2025-01-06,EV0001\n",
     "system_status.csv": "status\nRunning\n",
@@ -351,13 +351,14 @@ describe("POST /admins/import/execute", () => {
   it("imports weekly program schedules separately from instructor absences and rejects dated legacy program rows", async () => {
     const files = buildMinimalNormalizedFiles();
     files["instructor_program_schedules.csv"] +=
-      "IN0001,CLUB,1,09:30,2025-01-01\nIN0001,ALA,3,09:00,2025-01-01\n";
+      "IN0001,CLUB,1,09:30,2025-01-01,Arts and Crafts\nIN0001,ALA,3,09:00,2025-01-01,Story Time\n";
     files["instructor_absences.csv"] += "IN0001,2025-01-13T09:30:00+09:00\n";
     await executeNormalizedImportFiles(files);
     expect(
       await prisma.instructorProgramSchedule.findMany({
         select: {
           program: true,
+          name: true,
           weekday: true,
           startTime: true,
           effectiveFrom: true,
@@ -367,12 +368,14 @@ describe("POST /admins/import/execute", () => {
     ).toEqual([
       {
         program: "CLUB",
+        name: "Arts and Crafts",
         weekday: 1,
         startTime: new Date("1970-01-01T09:30:00Z"),
         effectiveFrom: new Date("2025-01-01T00:00:00+09:00"),
       },
       {
         program: "ALA",
+        name: "Story Time",
         weekday: 3,
         startTime: new Date("1970-01-01T09:00:00Z"),
         effectiveFrom: new Date("2025-01-01T00:00:00+09:00"),
@@ -395,12 +398,29 @@ describe("POST /admins/import/execute", () => {
       ...oldNoProgramFiles
     } = buildMinimalNormalizedFiles();
     expect(validateNormalizedImportFiles(oldNoProgramFiles).isValid).toBe(true);
+    const oldWeekly = {
+      ...oldNoProgramFiles,
+      "instructor_program_schedules.csv":
+        "instructor_ref,program,weekday,start_time,effective_from\nIN0001,CLUB,1,09:30,2025-01-01\n",
+    };
+    expect(validateNormalizedImportFiles(oldWeekly).isValid).toBe(true);
+    const unnamed = {
+      ...oldWeekly,
+      "instructor_program_schedules.csv":
+        "instructor_ref,program,weekday,start_time,effective_from,name\nIN0001,CLUB,1,09:30,2025-01-01,\n",
+    };
+    expect(validateNormalizedImportFiles(unnamed).issues).toContainEqual(
+      expect.objectContaining({
+        file: "instructor_program_schedules.csv",
+        column: "name",
+      }),
+    );
   });
 
   it("rejects overlapping weekly program schedules and existing or future ordinary classes", () => {
     const files = buildMinimalNormalizedFiles();
     files["instructor_program_schedules.csv"] +=
-      "IN0001,ALA,1,09:00,2025-01-01\n";
+      "IN0001,ALA,1,09:00,2025-01-01,Story Time\n";
     const issues = validateNormalizedImportFiles(files).issues;
     expect(issues).toEqual(
       expect.arrayContaining([
@@ -415,7 +435,7 @@ describe("POST /admins/import/execute", () => {
       ]),
     );
     files["instructor_program_schedules.csv"] +=
-      "IN0001,CLUB,1,09:00,2025-02-01\n";
+      "IN0001,CLUB,1,09:00,2025-02-01,Arts and Crafts\n";
     expect(validateNormalizedImportFiles(files).issues).toContainEqual(
       expect.objectContaining({
         file: "instructor_program_schedules.csv",
@@ -423,7 +443,7 @@ describe("POST /admins/import/execute", () => {
       }),
     );
     files["instructor_program_schedules.csv"] =
-      "instructor_ref,program,weekday,start_time,effective_from\nIN0001,ALA,1,09:00,2026-01-01\n";
+      "instructor_ref,program,weekday,start_time,effective_from,name\nIN0001,ALA,1,09:00,2026-01-01,Story Time\n";
     expect(validateNormalizedImportFiles(files).isValid).toBe(true);
   });
 
@@ -964,8 +984,14 @@ describe("POST /admins/import/execute", () => {
       rows["customers.csv"].filter((row) => row.makeup_credit_count === "2"),
     ).toHaveLength(1);
     expect(
-      rows["instructor_program_schedules.csv"].map(({ program }) => program),
-    ).toEqual(["CLUB", "ALA"]);
+      rows["instructor_program_schedules.csv"].map(({ program, name }) => [
+        program,
+        name,
+      ]),
+    ).toEqual([
+      ["CLUB", "Arts and Crafts"],
+      ["ALA", "English Reading"],
+    ]);
   });
 
   it("generates dense UI-review data with compatible plans and instructors", async () => {

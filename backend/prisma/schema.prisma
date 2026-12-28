@@ -328,6 +328,7 @@ model InstructorProgramSchedule {
   id            Int               @id @default(autoincrement())
   instructorId  Int
   program       InstructorProgram
+  name          String?
   weekday       Int
   startTime     DateTime          @db.Time(6)
   effectiveFrom DateTime

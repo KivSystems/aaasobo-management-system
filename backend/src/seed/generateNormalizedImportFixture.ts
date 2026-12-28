@@ -179,6 +179,7 @@ type RowMap = {
   "instructor_program_schedules.csv": {
     instructor_ref: string;
     program: "CLUB" | "ALA";
+    name: string;
     weekday: string;
     start_time: string;
     effective_from: string;
@@ -927,6 +928,7 @@ function pilotProgramRows(
   return (["CLUB", "ALA"] as const).map((program, index) => ({
     instructor_ref: instructorRef,
     program,
+    name: program === "CLUB" ? "Arts and Crafts" : "English Reading",
     weekday: String(slots[index].weekday),
     start_time: slots[index].startTime,
     effective_from: completedUntil,

@@ -5,25 +5,43 @@ test.use({ storageState: ADMIN_STATE, viewport: { width: 1280, height: 900 } });
 
 test("admin registers and deletes a weekly ALA or Club schedule", async ({
   page,
+  browser,
 }, testInfo) => {
   await page.goto("/admins/dashboard");
   await page.getByRole("link", { name: "ALA・クラブアーソボ" }).click();
   await expect(
     page.getByRole("heading", { name: "ALA・クラブアーソボ", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "＋ スケジュール登録" }).click();
-  const editor = page.getByRole("region", { name: "開催スケジュールの入力" });
-  await editor.getByLabel("曜日", { exact: true }).selectOption("2");
-  await editor.getByLabel("開始時刻（JST）").selectOption("15:00");
-  await editor.getByLabel("開催種類").selectOption("ALA");
   await expect(
-    editor.getByText("毎週火曜日 15:00", { exact: false }),
+    page.getByText("毎週の開催スケジュールを登録します。時刻は日本時間です。"),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText(
+      "登録した曜日・時刻は、毎週講師カレンダーに表示され、通常・振替予約の候補から除外されます。",
+    ),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("columnheader", { name: "開始時刻（JST）" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "＋ スケジュール登録" }).click();
+  const registration = page.getByRole("region", {
+    name: "開催スケジュールの入力",
+  });
+  await registration.getByLabel("曜日", { exact: true }).selectOption("2");
+  await registration.getByLabel("開始時刻（JST）").selectOption("15:00");
+  await registration.getByLabel("開催種類").selectOption("ALA");
+  await expect(
+    registration.getByRole("button", { name: "登録する" }),
+  ).toBeDisabled();
+  await registration.getByLabel("クラス名").fill("Story Time");
+  await expect(
+    registration.getByText("毎週火曜日 15:00", { exact: false }),
   ).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("program-registration.png"),
     fullPage: false,
   });
-  await editor.getByRole("button", { name: "登録する" }).click();
+  await registration.getByRole("button", { name: "登録する" }).click();
   await expect(page.getByRole("status")).toHaveText(
     "開催スケジュールを登録しました。",
   );
@@ -34,6 +52,7 @@ test("admin registers and deletes a weekly ALA or Club schedule", async ({
     .filter({ hasText: "15:00" });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("ALA");
+  await expect(row).toContainText("Story Time");
   if (!process.env.CI)
     await page.screenshot({
       path: testInfo.outputPath("program-list.png"),
@@ -42,6 +61,36 @@ test("admin registers and deletes a weekly ALA or Club schedule", async ({
   await expect(
     row.getByRole("button", { name: "編集", exact: true }),
   ).toHaveCount(0);
+  // Confirm an imported class name in a real instructor session (not admin).
+  const instructor = await browser.newContext({
+    baseURL: testInfo.project.use.baseURL,
+    viewport: { width: 1440, height: 1000 },
+    timezoneId: "Asia/Tokyo",
+    locale: "en-US",
+  });
+  try {
+    const calendar = await instructor.newPage();
+    await calendar.goto("/instructors/login");
+    await calendar.locator("#email").fill("in0001@example.com");
+    await calendar.locator("#password").fill("Temp-in0001");
+    await calendar.getByRole("button", { name: "Login" }).click();
+    await expect(calendar).toHaveURL(/\/instructors\/(?!login)/);
+    await calendar.goto("/instructors/class-schedule");
+    await expect(calendar.locator(".fc-next-button")).toBeVisible();
+    // The fixtures begin near today; next week has both weekly rules.
+    await calendar.locator(".fc-next-button").click();
+    const club = calendar.getByText("Arts and Crafts", { exact: false });
+    const ala = calendar.getByText("English Reading", { exact: false });
+    await expect(club).toBeVisible();
+    await expect(ala).toBeVisible();
+    await club.scrollIntoViewIfNeeded();
+    await calendar.screenshot({
+      path: testInfo.outputPath("program-instructor-calendar.png"),
+      fullPage: false,
+    });
+  } finally {
+    await instructor.close();
+  }
   await row.getByRole("button", { name: /を削除$/ }).click();
   const confirmation = page.getByRole("region", {
     name: "開催スケジュールの削除確認",

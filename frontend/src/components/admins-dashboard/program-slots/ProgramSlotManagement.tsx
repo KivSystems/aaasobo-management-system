@@ -26,16 +26,18 @@ export default function ProgramSlotManagement({
   initialData: ProgramSlotsResponse;
 }) {
   const [data, setData] = useState(initialData);
-  const [editor, setEditor] = useState<ProgramSchedule | null>(null);
+  const [registration, setRegistration] = useState<ProgramSchedule | null>(
+    null,
+  );
   const [deleteTarget, setDeleteTarget] = useState<ScheduleRow | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const panelOpen = Boolean(editor || deleteTarget);
+  const panelOpen = Boolean(registration || deleteTarget);
   useEffect(() => {
     if (panelOpen)
       document
-        .getElementById("program-slot-editor")
+        .getElementById("program-slot-panel")
         ?.scrollIntoView({ block: "nearest" });
   }, [panelOpen]);
 
@@ -53,16 +55,19 @@ export default function ProgramSlotManagement({
   function openCreate() {
     setError("");
     setNotice("");
-    setEditor({
+    setRegistration({
       instructorId: data.instructors[0]?.id || 0,
       program: "ALA",
+      name: "",
       weekday: 1,
       startTime: "17:00",
     });
   }
 
-  function updateSchedule(update: Partial<ProgramSchedule>) {
-    setEditor((current) => (current ? { ...current, ...update } : current));
+  function updateRegistration(update: Partial<ProgramSchedule>) {
+    setRegistration((current) =>
+      current ? { ...current, ...update } : current,
+    );
   }
 
   async function refresh() {
@@ -85,7 +90,7 @@ export default function ProgramSlotManagement({
     setNotice("");
     try {
       await changeProgramSlots(request);
-      setEditor(null);
+      setRegistration(null);
       setDeleteTarget(null);
       setNotice(successText);
       try {
@@ -104,8 +109,8 @@ export default function ProgramSlotManagement({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!editor) return;
-    void save({ schedule: editor }, "開催スケジュールを登録しました。");
+    if (!registration) return;
+    void save({ schedule: registration }, "開催スケジュールを登録しました。");
   }
 
   return (
@@ -113,7 +118,6 @@ export default function ProgramSlotManagement({
       <div className={styles.heading}>
         <div>
           <h1>ALA・クラブアーソボ</h1>
-          <p>毎週の開催スケジュールを登録します。時刻は日本時間です。</p>
         </div>
         <button
           className={styles.primary}
@@ -123,9 +127,6 @@ export default function ProgramSlotManagement({
           ＋ スケジュール登録
         </button>
       </div>
-      <p className={styles.hint}>
-        登録した曜日・時刻は、毎週講師カレンダーに表示され、通常・振替予約の候補から除外されます。
-      </p>
       {data.legacySlotCount > 0 && (
         <p className={styles.hint}>
           旧形式の日別開催枠が{data.legacySlotCount}
@@ -150,10 +151,10 @@ export default function ProgramSlotManagement({
         </p>
       )}
 
-      {editor && (
+      {registration && (
         <section
-          className={styles.editor}
-          id="program-slot-editor"
+          className={styles.panel}
+          id="program-slot-panel"
           aria-label="開催スケジュールの入力"
         >
           <h2>開催スケジュールを登録</h2>
@@ -164,9 +165,9 @@ export default function ProgramSlotManagement({
                 <select
                   aria-label="担当講師"
                   required
-                  value={editor.instructorId || ""}
+                  value={registration.instructorId || ""}
                   onChange={(e) =>
-                    updateSchedule({ instructorId: Number(e.target.value) })
+                    updateRegistration({ instructorId: Number(e.target.value) })
                   }
                 >
                   <option value="" disabled>
@@ -183,9 +184,9 @@ export default function ProgramSlotManagement({
                 開催種類
                 <select
                   aria-label="開催種類"
-                  value={editor.program}
+                  value={registration.program}
                   onChange={(e) =>
-                    updateSchedule({
+                    updateRegistration({
                       program: e.target.value as ProgramSchedule["program"],
                     })
                   }
@@ -195,12 +196,22 @@ export default function ProgramSlotManagement({
                 </select>
               </label>
               <label>
+                クラス名
+                <input
+                  aria-label="クラス名"
+                  required
+                  maxLength={200}
+                  value={registration.name}
+                  onChange={(e) => updateRegistration({ name: e.target.value })}
+                />
+              </label>
+              <label>
                 曜日
                 <select
                   aria-label="曜日"
-                  value={editor.weekday}
+                  value={registration.weekday}
                   onChange={(e) =>
-                    updateSchedule({ weekday: Number(e.target.value) })
+                    updateRegistration({ weekday: Number(e.target.value) })
                   }
                 >
                   {WEEKDAYS.map((day) => (
@@ -214,9 +225,9 @@ export default function ProgramSlotManagement({
                 開始時刻（JST）
                 <select
                   aria-label="開始時刻（JST）"
-                  value={editor.startTime}
+                  value={registration.startTime}
                   onChange={(e) =>
-                    updateSchedule({ startTime: e.target.value })
+                    updateRegistration({ startTime: e.target.value })
                   }
                 >
                   {TIMES.map((time) => (
@@ -228,7 +239,7 @@ export default function ProgramSlotManagement({
               </label>
             </div>
             <p className={styles.hint}>
-              毎週{DAYS[editor.weekday]}曜日 {editor.startTime}
+              毎週{DAYS[registration.weekday]}曜日 {registration.startTime}
               （25分）。既存予約との重複がある場合は登録できません。
             </p>
             {error && (
@@ -242,7 +253,7 @@ export default function ProgramSlotManagement({
                 className={styles.secondary}
                 disabled={pending}
                 onClick={() => {
-                  setEditor(null);
+                  setRegistration(null);
                   setError("");
                 }}
               >
@@ -251,7 +262,11 @@ export default function ProgramSlotManagement({
               <button
                 type="submit"
                 className={styles.primary}
-                disabled={pending || !editor.instructorId}
+                disabled={
+                  pending ||
+                  !registration.instructorId ||
+                  !registration.name.trim()
+                }
               >
                 {pending ? "登録中…" : "登録する"}
               </button>
@@ -262,14 +277,13 @@ export default function ProgramSlotManagement({
 
       {deleteTarget && (
         <section
-          className={styles.editor}
-          id="program-slot-editor"
+          className={styles.panel}
+          id="program-slot-panel"
           aria-label="開催スケジュールの削除確認"
         >
           <h2>開催スケジュールを削除しますか？</h2>
           <p>
-            {deleteTarget.instructorName}・
-            {PROGRAM_LABELS[deleteTarget.program]}（毎週
+            {deleteTarget.instructorName}・{deleteTarget.name}（毎週
             {DAYS[deleteTarget.weekday]}曜日 {deleteTarget.startTime}）
           </p>
           <p className={styles.hint}>
@@ -318,6 +332,7 @@ export default function ProgramSlotManagement({
               <th>曜日</th>
               <th>開始時刻（JST）</th>
               <th>種類</th>
+              <th>クラス名</th>
               <th>担当講師</th>
               <th className={styles.deleteColumn}>削除</th>
             </tr>
@@ -334,12 +349,13 @@ export default function ProgramSlotManagement({
                     {PROGRAM_LABELS[row.program]}
                   </span>
                 </td>
+                <td>{row.name}</td>
                 <td>{row.instructorName}</td>
                 <td className={styles.deleteColumn}>
                   <button
                     type="button"
                     className={styles.deleteIcon}
-                    aria-label={`${row.instructorName}・${PROGRAM_LABELS[row.program]}（${DAYS[row.weekday]}曜日 ${row.startTime}）を削除`}
+                    aria-label={`${row.instructorName}・${row.name}（${DAYS[row.weekday]}曜日 ${row.startTime}）を削除`}
                     title="削除"
                     disabled={pending || panelOpen}
                     onClick={() => {
@@ -355,7 +371,7 @@ export default function ProgramSlotManagement({
             ))}
             {!schedules.length && (
               <tr>
-                <td colSpan={5} className={styles.empty}>
+                <td colSpan={6} className={styles.empty}>
                   開催スケジュールがありません。
                 </td>
               </tr>

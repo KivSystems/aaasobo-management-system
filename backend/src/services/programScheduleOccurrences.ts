@@ -33,12 +33,14 @@ export const parseWeeklyTime = (time: string) =>
 type ProgramOccurrence = {
   instructorId: number;
   program: InstructorProgram;
+  name?: string | null;
   dateTime: Date;
 };
 
 type WeeklyRule = {
   instructorId: number;
   program: InstructorProgram;
+  name: string | null;
   weekday: number;
   startTime: Date;
   effectiveFrom: Date;
@@ -72,6 +74,7 @@ function expandProgramRules(
       dates.push({
         instructorId: rule.instructorId,
         program: rule.program,
+        name: rule.name,
         dateTime: new Date(time),
       });
     return dates;

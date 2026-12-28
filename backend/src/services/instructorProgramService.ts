@@ -46,11 +46,20 @@ export async function getProgramSlots(): Promise<ProgramSlotsResponse> {
       terminationAt: instructor.terminationAt?.toISOString() ?? null,
     })),
     schedules: schedules.map(
-      ({ id, instructor, instructorId, program, weekday, startTime }) => ({
+      ({
+        id,
+        instructor,
+        instructorId,
+        program,
+        name,
+        weekday,
+        startTime,
+      }) => ({
         id,
         instructorId,
         instructorName: instructor.nickname,
         program,
+        name: name ?? (program === "CLUB" ? "クラブアーソボ" : "ALA"),
         weekday,
         startTime: timeKey(startTime),
       }),

@@ -19,7 +19,9 @@
   font-size: $font-2xl;
   margin: 0;
 }
-.heading p,
+.heading {
+  margin-bottom: $space-4;
+}
 .hint {
   color: $text-medium;
   font-size: $font-sm;
@@ -27,7 +29,7 @@
   line-height: $line-body;
 }
 .listHeader h2,
-.editor h2 {
+.panel h2 {
   font-size: $font-lg;
   margin: 0 0 $space-2;
 }
@@ -49,7 +51,8 @@
   font-size: $font-sm;
   font-weight: 600;
 }
-.fields select {
+.fields select,
+.fields input {
   background: white;
   border: 1px solid $border-medium;
   border-radius: $radius-control;
@@ -60,13 +63,16 @@
   min-width: 145px;
   min-height: 40px;
 }
+.fields input {
+  width: 200px;
+}
 .actions {
   display: flex;
   align-items: center;
   gap: $space-2;
   flex-wrap: wrap;
 }
-.editor .actions {
+.panel .actions {
   justify-content: flex-end;
 }
 .primary,
@@ -111,7 +117,7 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
-.editor {
+.panel {
   background: white;
   border: 1px solid $border-light;
   border-radius: $radius-md;

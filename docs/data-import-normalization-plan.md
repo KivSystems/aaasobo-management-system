@@ -390,7 +390,11 @@ See [instructor birthdays](instructor-birthdays.md) for schema and deployment no
 ### Weekly ALA / Club program schedules
 
 New packages include `instructor_program_schedules.csv` with the header
-`instructor_ref,program,weekday,start_time,effective_from`.
+`instructor_ref,program,weekday,start_time,effective_from,name`.
+
+- `name`: class name from the source schedule, required (1–200 characters)
+  for new packages. Older packages without the name column are accepted and
+  display the program type until a named schedule is registered.
 
 - `program`: `ALA` or `CLUB`; `weekday`: 0 (Sunday) through 6 (Saturday).
 - `start_time`: JST HH:MM, on an hour or half-hour boundary.

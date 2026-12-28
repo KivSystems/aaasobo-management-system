@@ -586,7 +586,8 @@ export const getInstructorCalendarSlots = async (
       .map((slot) => ({
         start: slot.dateTime.toISOString(),
         end: new Date(slot.dateTime.getTime() + 25 * 60000).toISOString(),
-        title: slot.program === "CLUB" ? "クラブアーソボ" : "ALA",
+        title:
+          slot.name ?? (slot.program === "CLUB" ? "クラブアーソボ" : "ALA"),
         color: "#4F5685",
         slotType: "program" as const,
       }));

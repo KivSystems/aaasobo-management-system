@@ -3,6 +3,7 @@ import { z } from "zod";
 const ProgramSchedule = z.object({
   instructorId: z.number().int().positive(),
   program: z.enum(["ALA", "CLUB"]),
+  name: z.string().trim().min(1).max(200),
   weekday: z.number().int().min(0).max(6),
   startTime: z.string().regex(/^(?:[01]\d|2[0-3]):(?:00|30)$/),
 });
