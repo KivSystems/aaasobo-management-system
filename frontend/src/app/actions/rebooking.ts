@@ -8,6 +8,7 @@ import { getCookie } from "@/proxy";
 export async function rebookClassWithValidation({
   customerId,
   classId,
+  makeupRequestId,
   dateTime,
   instructorId,
   childrenIds,
@@ -16,6 +17,7 @@ export async function rebookClassWithValidation({
 }: {
   customerId: number;
   classId: number;
+  makeupRequestId?: string;
   dateTime: string;
   instructorId: number;
   childrenIds: number[];
@@ -38,6 +40,7 @@ export async function rebookClassWithValidation({
       instructorId,
       customerId,
       childrenIds,
+      requestId: makeupRequestId,
     },
     cookie,
   );

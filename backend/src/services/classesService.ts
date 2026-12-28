@@ -2,7 +2,12 @@ import { ClassChangeActor } from "../../../shared/schemas/classChangeHistory";
 import { recordClassSnapshot } from "./classChangeHistoryService";
 import { Prisma, Status } from "@prisma/client";
 import { prisma } from "../../prisma/prismaClient";
-import { getJstDayRange, nDaysLater, nHoursLater } from "../utils/dateUtils";
+import {
+  getJstDayRange,
+  nDaysLater,
+  nHoursLater,
+  toJstDateKey,
+} from "../utils/dateUtils";
 import { NewClassToRebookType } from "../controllers/classesController";
 import {
   FREE_TRIAL_BOOKING_HOURS,
@@ -14,6 +19,12 @@ import {
   COMPLETED_CLASS_COLOR,
   UPCOMING_CLASS_COLOR,
 } from "../utils/colors";
+
+import {
+  getMakeupGrants,
+  getMakeupSubscription,
+  lockMakeupCredits,
+} from "./makeupCreditsService";
 import { getInstructorAvailableSlots } from "./instructorScheduleService";
 
 type ClassListItem = {
@@ -33,6 +44,7 @@ type ClassListItem = {
 };
 
 type CustomerClassListItem = {
+  isGroup: boolean;
   id: number;
   dateTime: Date | null;
   status: Status;
@@ -94,6 +106,7 @@ export class InstructorUnavailableError extends Error {
 export const getAllClasses = async () => {
   try {
     const classes: ClassListItem[] = await prisma.class.findMany({
+      where: { status: { not: "reservedMonthly" } },
       select: {
         id: true,
         dateTime: true,
@@ -131,14 +144,17 @@ export const getClassesWithinPeriod = async (
 ) => {
   try {
     const classes: AdminClassPeriodListItem[] = await prisma.class.findMany({
-      where: includeUnscheduled
-        ? {
-            OR: [
-              { dateTime: { gte: startDate, lte: endDate } },
-              { dateTime: null },
-            ],
-          }
-        : { dateTime: { gte: startDate, lte: endDate } },
+      where: {
+        status: { not: "reservedMonthly" },
+        ...(includeUnscheduled
+          ? {
+              OR: [
+                { dateTime: { gte: startDate, lte: endDate } },
+                { dateTime: null },
+              ],
+            }
+          : { dateTime: { gte: startDate, lte: endDate } }),
+      },
       select: {
         id: true,
         dateTime: true,
@@ -182,51 +198,69 @@ export const getClassesWithinPeriod = async (
 };
 
 // Fetch classes by customer id along with related instructors and customers data
+export function customerClassAccess(
+  customerId: number,
+): Prisma.ClassWhereInput {
+  return {
+    OR: [
+      { customerId, isGroup: false },
+      {
+        isGroup: true,
+        classAttendance: { some: { children: { customerId } } },
+      },
+    ],
+  };
+}
+
 export const getClassesByCustomerId = async (customerId: number) => {
   try {
-    const classes: CustomerClassListItem[] = await prisma.class.findMany({
-      where: { customerId },
-      select: {
-        id: true,
-        dateTime: true,
-        status: true,
-        recurringClassId: true,
-        rebookableUntil: true,
-        updatedAt: true,
-        classCode: true,
-        customer: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
+    const customer = await prisma.customer.findUnique({
+      where: { id: customerId },
+      select: { id: true, name: true, email: true },
+    });
+    if (!customer) return [];
+    const classes: Omit<CustomerClassListItem, "customer">[] =
+      await prisma.class.findMany({
+        where: {
+          ...customerClassAccess(customerId),
+          status: { not: "reservedMonthly" },
         },
-        instructor: {
-          select: {
-            id: true,
-            name: true,
-            icon: true,
-            classURL: true,
-            nickname: true,
-            meetingId: true,
-            passcode: true,
+        select: {
+          id: true,
+          dateTime: true,
+          status: true,
+          recurringClassId: true,
+          rebookableUntil: true,
+          updatedAt: true,
+          classCode: true,
+          isGroup: true,
+          instructor: {
+            select: {
+              id: true,
+              name: true,
+              icon: true,
+              classURL: true,
+              nickname: true,
+              meetingId: true,
+              passcode: true,
+            },
           },
-        },
-        classAttendance: {
-          select: {
-            children: {
-              select: {
-                id: true,
-                name: true,
+          classAttendance: {
+            where: { children: { customerId } },
+            select: {
+              children: {
+                select: {
+                  id: true,
+                  name: true,
+                },
               },
             },
           },
         },
-      },
-      orderBy: { dateTime: "asc" },
-    });
+        orderBy: { dateTime: "asc" },
+      });
 
-    return classes;
+    return classes.map((item) => ({ ...item, customer }));
   } catch (error) {
     console.error("Database Error:", error);
     throw new Error("Failed to fetch classes.");
@@ -321,30 +355,37 @@ export const updateClass = async (
   }
 };
 
-// Cancel a class
+export class ClassCancellationConflictError extends Error {}
+
+async function cancelByCustomer(
+  tx: Prisma.TransactionClient,
+  classId: number,
+  now: Date,
+  actor?: ClassChangeActor,
+) {
+  const target = await tx.class.findUniqueOrThrow({ where: { id: classId } });
+  const active = ["booked", "rebooked"].includes(target.status);
+  if (target.isGroup && !active) throw new ClassCancellationConflictError();
+
+  const canceled = await tx.class.updateMany({
+    where: { id: classId, ...(target.isGroup && { status: target.status }) },
+    data: { status: "canceledByCustomer", canceledAt: now, updatedAt: now },
+  });
+  if (canceled.count !== 1) throw new ClassCancellationConflictError();
+  if (active) await recordClassSnapshot(tx, classId, actor, "CLASS_CANCELED");
+
+  if (!target.isGroup) {
+    await tx.classAttendance.deleteMany({ where: { classId } });
+  }
+}
+
 export const cancelClassById = async (
   classId: number,
   actor?: ClassChangeActor,
 ) => {
-  await prisma.$transaction(async (tx) => {
-    const now = new Date();
-    const target = await tx.class.findUniqueOrThrow({ where: { id: classId } });
-    if (["booked", "rebooked"].includes(target.status))
-      await recordClassSnapshot(tx, classId, actor, "CLASS_CANCELED");
-
-    await tx.classAttendance.deleteMany({
-      where: { classId },
-    });
-
-    await tx.class.update({
-      where: { id: classId },
-      data: {
-        status: "canceledByCustomer",
-        canceledAt: now,
-        updatedAt: now,
-      },
-    });
-  });
+  await prisma.$transaction((tx) =>
+    cancelByCustomer(tx, classId, new Date(), actor),
+  );
 };
 
 // Cancel classes by instructor
@@ -355,7 +396,7 @@ export const cancelClassByInstructor = async (
   const now = new Date();
 
   await tx.classAttendance.deleteMany({
-    where: { classId },
+    where: { classId, class: { isGroup: false } },
   });
 
   await tx.class.update({
@@ -395,12 +436,14 @@ export const createClassesUsingRecurringClassId = async (
   subscriptionId: number,
   childrenIds: number[],
   dateTimes: Date[],
+  isGroup = false,
 ) => {
   try {
     await tx.class.createManyAndReturn({
       data: dateTimes.map((dateTime, index) => {
         return {
           recurringClassId,
+          isGroup,
           instructorId,
           customerId,
           subscriptionId,
@@ -468,6 +511,7 @@ export const checkChildConflicts = async (
   const conflictingClasses = await prisma.class.findMany({
     where: {
       dateTime,
+      status: { in: ["booked", "rebooked", "reservedMonthly", "completed"] },
       classAttendance: {
         some: {
           childrenId: {
@@ -506,10 +550,10 @@ export const checkDoubleBooking = async (
 ): Promise<boolean> => {
   const alreadyBookedClass = await prisma.class.findFirst({
     where: {
-      customerId,
+      ...customerClassAccess(customerId),
       dateTime,
       status: {
-        in: ["booked", "rebooked"],
+        in: ["booked", "rebooked", "reservedMonthly"],
       },
     },
   });
@@ -528,7 +572,7 @@ export const getRebookableClasses = async (customerId: number) => {
   // Regular (non-free trial) classes
   const regularClasses = await prisma.class.findMany({
     where: {
-      customerId,
+      ...customerClassAccess(customerId),
       isFreeTrial: false,
       status: {
         in: [
@@ -543,10 +587,14 @@ export const getRebookableClasses = async (customerId: number) => {
       },
     },
     include: {
+      classAttendance: {
+        where: { children: { customerId } },
+        select: { childrenId: true },
+      },
       subscription: {
         include: {
           plan: true,
-          customer: true,
+          customer: { omit: { password: true } },
         },
       },
     },
@@ -555,7 +603,7 @@ export const getRebookableClasses = async (customerId: number) => {
   // Free trial classes
   const freeTrialClasses = await prisma.class.findMany({
     where: {
-      customerId,
+      ...customerClassAccess(customerId),
       isFreeTrial: true,
       status: {
         in: [
@@ -570,26 +618,54 @@ export const getRebookableClasses = async (customerId: number) => {
       },
     },
     include: {
+      classAttendance: {
+        where: { children: { customerId } },
+        select: { childrenId: true },
+      },
       subscription: {
         include: {
           plan: true,
-          customer: true,
+          customer: { omit: { password: true } },
         },
       },
     },
   });
 
-  const combinedClasses = [...regularClasses, ...freeTrialClasses].sort(
-    (a, b) => a.rebookableUntil!.getTime() - b.rebookableUntil!.getTime(),
-  );
+  const combinedClasses = [...regularClasses, ...freeTrialClasses];
 
-  return combinedClasses.map((classItem) => ({
-    id: classItem.id,
-    rebookableUntil: classItem.rebookableUntil,
-    classCode: classItem.classCode,
-    isFreeTrial: classItem.isFreeTrial,
-    subscription: classItem.subscription,
-  }));
+  const [makeupGrants, makeupSubscription] = await Promise.all([
+    getMakeupGrants(customerId, rebookableFrom),
+    getMakeupSubscription(customerId, new Date()),
+  ]);
+  const makeupOptions = makeupSubscription
+    ? makeupGrants.map((grant) => ({
+        id: grant.id,
+        rebookableUntil: grant.expiresAt,
+        classCode: "",
+        isFreeTrial: false,
+        subscription: makeupSubscription,
+        makeupCreditCount: grant.remaining,
+        makeupCreditImported: grant.imported,
+      }))
+    : [];
+  return [
+    ...combinedClasses.map((classItem) => ({
+      id: classItem.id,
+      rebookableUntil: classItem.rebookableUntil,
+      classCode: classItem.classCode,
+      isFreeTrial: classItem.isFreeTrial,
+      subscription:
+        classItem.subscription?.customerId === customerId
+          ? classItem.subscription
+          : null,
+      isGroup: classItem.isGroup,
+      groupPlan: classItem.isGroup ? classItem.subscription?.plan : undefined,
+      groupChildIds: classItem.isGroup
+        ? classItem.classAttendance.map((entry) => entry.childrenId)
+        : undefined,
+    })),
+    ...makeupOptions,
+  ].sort((a, b) => a.rebookableUntil!.getTime() - b.rebookableUntil!.getTime());
 };
 
 export const getUpcomingClasses = async (customerId: number) => {
@@ -597,7 +673,7 @@ export const getUpcomingClasses = async (customerId: number) => {
 
   const classes = await prisma.class.findMany({
     where: {
-      customerId: customerId,
+      ...customerClassAccess(customerId),
       status: {
         in: ["booked", "rebooked"],
       },
@@ -616,6 +692,7 @@ export const getUpcomingClasses = async (customerId: number) => {
         },
       },
       classAttendance: {
+        where: { children: { customerId } },
         include: {
           children: {
             select: {
@@ -629,6 +706,7 @@ export const getUpcomingClasses = async (customerId: number) => {
   const upcomingClasses = classes.map((classItem) => {
     return {
       id: classItem.id,
+      isGroup: classItem.isGroup,
       dateTime: classItem.dateTime,
       instructor: classItem.instructor,
       attendingChildren: classItem.classAttendance.map(
@@ -645,25 +723,9 @@ export const cancelClasses = async (
 ) => {
   return prisma.$transaction(async (tx) => {
     const now = new Date();
-    for (const id of new Set(classIds)) {
-      const target = await tx.class.findUniqueOrThrow({ where: { id } });
-      if (["booked", "rebooked"].includes(target.status))
-        await recordClassSnapshot(tx, id, actor, "CLASS_CANCELED");
+    for (const id of [...new Set(classIds)].sort((a, b) => a - b)) {
+      await cancelByCustomer(tx, id, now, actor);
     }
-
-    await tx.classAttendance.deleteMany({
-      where: { classId: { in: classIds } },
-    });
-
-    await tx.class.updateMany({
-      where: { id: { in: classIds } },
-      data: {
-        status: "canceledByCustomer",
-        canceledAt: now,
-        updatedAt: now,
-      },
-    });
-
     return true;
   });
 };
@@ -671,9 +733,9 @@ export const cancelClasses = async (
 export const getCustomerClasses = async (customerId: number) => {
   const classes = await prisma.class.findMany({
     where: {
-      customerId: customerId,
+      ...customerClassAccess(customerId),
       NOT: {
-        status: { in: ["pending", "declined"] },
+        status: { in: ["pending", "declined", "reservedMonthly"] },
       },
     },
     orderBy: {
@@ -691,6 +753,7 @@ export const getCustomerClasses = async (customerId: number) => {
         },
       },
       classAttendance: {
+        where: { children: { customerId } },
         include: {
           children: {
             select: {
@@ -724,6 +787,7 @@ export const getCustomerClasses = async (customerId: number) => {
 
     return {
       classId: classItem.id,
+      isGroup: classItem.isGroup,
       start,
       end,
       title: childrenNames,
@@ -810,6 +874,7 @@ export const getClassToRebook = async (classId: number) => {
 
   return {
     status: classData?.status,
+    subscriptionId: classData?.subscriptionId,
     recurringClassId: classData?.recurringClassId,
     rebookableUntil: classData?.rebookableUntil,
     classCode: classData?.classCode,
@@ -836,7 +901,7 @@ export const rebookClass = async (
     ];
     const source = await tx.class.findUnique({
       where: { id: oldClass.id },
-      select: { status: true, rebookableUntil: true, customerId: true },
+      include: { classAttendance: { select: { childrenId: true } } },
     });
     const targetDate = new Date(newClass.dateTime);
     const now = new Date();
@@ -871,10 +936,17 @@ export const rebookClass = async (
 
     // Step 2: Create a new "rebooked" class and classAttendance records.
     const newRebookedClass = await tx.class.create({
-      data: { ...newClass, rebookableUntil: source.rebookableUntil },
+      data: {
+        ...newClass,
+        rebookableUntil: source.rebookableUntil,
+        isGroup: source.isGroup,
+      },
     });
     await tx.classAttendance.createMany({
-      data: childrenToAttend.map((childrenId) => ({
+      data: (source.isGroup
+        ? source.classAttendance.map(({ childrenId }) => childrenId)
+        : childrenToAttend
+      ).map((childrenId) => ({
         classId: newRebookedClass.id,
         childrenId,
       })),
@@ -882,6 +954,116 @@ export const rebookClass = async (
 
     await recordClassSnapshot(tx, newRebookedClass.id, actor, "CLASS_REBOOKED");
     return newRebookedClass;
+  });
+};
+
+export class MakeupBookingError extends Error {}
+
+export const bookWithMakeupCredit = async ({
+  grantId,
+  requestId,
+  dateTime,
+  instructorId,
+  customerId,
+  childrenIds,
+  actor,
+}: {
+  grantId: number;
+  requestId: string;
+  dateTime: Date;
+  instructorId: number;
+  customerId: number;
+  childrenIds: number[];
+  actor?: ClassChangeActor;
+}) => {
+  return prisma.$transaction(async (tx) => {
+    await lockMakeupCredits(tx, customerId);
+
+    const requestKey = `book:${requestId}`;
+    const attendance = [...new Set(childrenIds)].sort((a, b) => a - b);
+    const fingerprint = JSON.stringify([
+      grantId,
+      dateTime,
+      instructorId,
+      attendance,
+    ]);
+    const previous = await tx.makeupCreditEntry.findUnique({
+      where: { customerId_requestKey: { customerId, requestKey } },
+      select: { note: true },
+    });
+    if (previous) {
+      if (previous.note !== fingerprint)
+        throw new MakeupBookingError("invalid class data");
+      return null;
+    }
+
+    const now = new Date();
+    if (nHoursLater(REGULAR_REBOOKING_HOURS, now) > dateTime) {
+      throw new MakeupBookingError("past rebooking deadline");
+    }
+
+    const [grants, subscription, childrenCount, instructor] = await Promise.all(
+      [
+        getMakeupGrants(customerId, now, tx),
+        getMakeupSubscription(customerId, now, tx),
+        tx.child.count({ where: { customerId, id: { in: attendance } } }),
+        tx.instructor.findUnique({
+          where: { id: instructorId },
+          select: { englishBackground: true, terminationAt: true },
+        }),
+      ],
+    );
+    const grant = grants.find((item) => item.id === grantId);
+    if (!grant || dateTime > grant.expiresAt)
+      throw new MakeupBookingError("invalid class data");
+    if (!subscription) throw new MakeupBookingError("no subscription");
+    if (childrenCount !== attendance.length || !attendance.length)
+      throw new MakeupBookingError("invalid class data");
+    if (
+      !instructor ||
+      (instructor.terminationAt && instructor.terminationAt <= dateTime) ||
+      instructor.englishBackground > subscription.plan.englishBackground
+    ) {
+      throw new InstructorUnavailableError();
+    }
+
+    const newClass: NewClassToRebookType = {
+      dateTime,
+      instructorId,
+      customerId,
+      classCode: `mc-${grantId}`,
+      subscriptionId: subscription.id,
+      status: "rebooked",
+      rebookableUntil: grant.expiresAt,
+      updatedAt: now,
+      isFreeTrial: false,
+    };
+
+    await lockInstructorSlot(tx, newClass);
+    await assertInstructorAvailable(tx, newClass);
+
+    const booking = await tx.class.create({
+      data: {
+        ...newClass,
+        classAttendance: {
+          createMany: {
+            data: attendance.map((childrenId) => ({ childrenId })),
+          },
+        },
+      },
+    });
+    await tx.makeupCreditEntry.create({
+      data: {
+        customerId,
+        kind: "booked",
+        grantId,
+        bookingClassId: booking.id,
+        requestKey,
+        note: fingerprint,
+      },
+    });
+    await recordClassSnapshot(tx, booking.id, actor, "CLASS_REBOOKED");
+    return booking;
   });
 };
 
@@ -913,7 +1095,7 @@ const assertInstructorAvailable = async (
     throw new InstructorUnavailableError();
   }
 
-  const targetDate = targetDateTime.toISOString().slice(0, 10);
+  const targetDate = toJstDateKey(targetDateTime);
   const nextDate = nDaysLater(1, new Date(`${targetDate}T00:00:00.000Z`))
     .toISOString()
     .slice(0, 10);
@@ -1000,6 +1182,7 @@ export const getSameDateClasses = async (
       dateTime: true,
       status: true,
       isFreeTrial: true,
+      isGroup: true,
       classCode: true,
       updatedAt: true,
       instructor: {
@@ -1067,6 +1250,7 @@ export const getSameDateClasses = async (
       dateTime: true,
       status: true,
       isFreeTrial: true,
+      isGroup: true,
       customer: {
         select: {
           terminationAt: true,
@@ -1101,7 +1285,9 @@ export const getSameDateClasses = async (
     meetingId: targetClass.instructor?.meetingId || "",
     passcode: targetClass.instructor?.passcode || "",
     attendingChildren: targetClass.classAttendance.map((ca) => ca.children),
-    customerChildren: targetClass.customer.children,
+    customerChildren: targetClass.isGroup
+      ? targetClass.classAttendance.map(({ children }) => children)
+      : targetClass.customer.children,
     status: targetClass.status,
     isFreeTrial: targetClass.isFreeTrial,
     classCode: targetClass.classCode,
@@ -1112,7 +1298,9 @@ export const getSameDateClasses = async (
     id: cls.id,
     dateTime: cls.dateTime!.toISOString(),
     attendingChildren: cls.classAttendance.map((ca) => ca.children),
-    customerChildren: cls.customer.children,
+    customerChildren: cls.isGroup
+      ? cls.classAttendance.map(({ children }) => children)
+      : cls.customer.children,
     status: cls.status,
     isFreeTrial: cls.isFreeTrial,
   }));

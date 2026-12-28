@@ -51,6 +51,7 @@ describe("GET /plans/:id", () => {
       id: plan.id,
       name: "Basic Plan",
       weeklyClassTimes: 2,
+      twiceMonthly: false,
       description: "A basic plan with 2 weekly classes",
       englishBackground: EnglishBackground.NonNative,
     });

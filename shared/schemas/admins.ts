@@ -150,6 +150,7 @@ export const RegisterPlanRequest = z.object({
     .number()
     .int()
     .positive("Weekly class times must be a positive integer"),
+  twiceMonthly: z.boolean().optional(),
   description: z.string().min(1, "Description is required"),
   englishBackground: z.number().describe("English background requirement"),
 });

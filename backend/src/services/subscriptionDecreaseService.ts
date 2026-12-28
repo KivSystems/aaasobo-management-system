@@ -60,6 +60,15 @@ async function buildPreview(
   const assignedClassCount = await tx.recurringClass.count({
     where: assignmentScope,
   });
+  if (
+    plan.twiceMonthly !== subscription.plan.twiceMonthly &&
+    assignedClassCount
+  ) {
+    throw new SubscriptionDecreaseError(
+      409,
+      "登録済みのクラスがある場合、月2回プランと週単位プランは切り替えできません。",
+    );
+  }
   const requiredTerminationCount = Math.max(
     0,
     assignedClassCount - plan.weeklyClassTimes,
@@ -87,6 +96,12 @@ async function buildPreview(
       400,
       "このプランに属する有効なレギュラークラスを選択してください。",
     );
+  if (regularClasses.some(({ isGroup }) => isGroup)) {
+    throw new SubscriptionDecreaseError(
+      409,
+      "グループクラスの変更は管理者にお問い合わせください。",
+    );
+  }
   const cutoff = now;
   const versions = new Map<number, RecurringClass>();
   for (const selected of regularClasses) {
@@ -130,6 +145,7 @@ async function buildPreview(
     include: {
       instructor: true,
       classAttendance: {
+        where: { children: { customerId: subscription.customerId } },
         include: { children: true },
         orderBy: { childrenId: "asc" },
       },

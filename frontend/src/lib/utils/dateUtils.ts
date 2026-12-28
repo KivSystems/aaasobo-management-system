@@ -119,7 +119,7 @@ export function getWeekday(
 }
 
 // Converts a date string to the format YYYY-MM-DD.
-export const formatBirthdateToISO = (dateString?: string) => {
+export const formatBirthdateToISO = (dateString?: string | null) => {
   if (!dateString) return "";
   const date = new Date(dateString);
   if (isNaN(date.getTime())) return "";

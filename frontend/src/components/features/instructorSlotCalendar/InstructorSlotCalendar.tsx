@@ -59,6 +59,7 @@ const SLOT_LABELS: Record<InstructorCalendarSlotType, string> = {
   rebooked: "Booked",
   completed: "Done",
   absence: "Absent",
+  program: "Program",
   canceledByInstructor: "Canceled",
 };
 
@@ -69,6 +70,7 @@ const SLOT_LABELS_JA: Record<InstructorCalendarSlotType, string> = {
   rebooked: "予約済み",
   completed: "完了",
   absence: "欠勤",
+  program: "開催枠",
   canceledByInstructor: "キャンセル済み",
 };
 
@@ -79,6 +81,7 @@ const SLOT_SYMBOLS: Record<InstructorCalendarSlotType, string> = {
   rebooked: "●",
   completed: "✓",
   absence: "−",
+  program: "◆",
   canceledByInstructor: "×",
 };
 
@@ -197,9 +200,10 @@ export default function InstructorSlotCalendar({
           ? eventInfo.event.title
           : "";
       const labels = language === "ja" ? SLOT_LABELS_JA : SLOT_LABELS;
-      const compactLabel = titleText
-        ? `${labels[slotType]} - ${titleText}`
-        : labels[slotType];
+      const compactLabel =
+        slotType !== "program" && titleText
+          ? `${labels[slotType]} - ${titleText}`
+          : titleText || labels[slotType];
 
       return (
         <div
@@ -243,6 +247,7 @@ export default function InstructorSlotCalendar({
             completed: styles.slotCompleted,
             canceledByInstructor: styles.slotCanceled,
             absence: styles.slotAbsent,
+            program: styles.slotProgram,
           };
 
           return [styles.calendarEvent, classMap[slotType as TimedSlotType]];

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import styles from "./ProgressiveBookingFlow.module.scss";
 import ModeSelection from "./ModeSelection";
 import InstructorSelection from "./InstructorSelection";
@@ -23,7 +23,9 @@ import {
 
 interface ProgressiveBookingFlowProps {
   classId: number;
+  makeupCreditExpiresAt?: number;
   isFreeTrial: boolean;
+  isGroup?: boolean;
   language: LanguageType;
   onClose: () => void;
   classCode?: string;
@@ -66,7 +68,9 @@ const formatSelectedDateTime = (
 
 export default function ProgressiveBookingFlow({
   classId,
+  makeupCreditExpiresAt,
   isFreeTrial,
+  isGroup,
   language,
   onClose,
   classCode,
@@ -77,6 +81,7 @@ export default function ProgressiveBookingFlow({
   onBookingSuccess,
 }: ProgressiveBookingFlowProps) {
   const timeZone = useCustomerTimeZone();
+  const makeupBookingRequest = useRef<{ selection: string; id: string }>(null);
   // All hooks must be called at the top level
   const [selectedMode, setSelectedMode] = useState<
     "instructor" | "datetime" | null
@@ -326,7 +331,21 @@ export default function ProgressiveBookingFlow({
         }
       }
 
+      let makeupRequestId: string | undefined;
+      if (makeupCreditExpiresAt) {
+        const selection = JSON.stringify([
+          selectedDateTime,
+          selectedInstructor.id,
+          [...selectedChildrenIds].sort(),
+        ]);
+        if (makeupBookingRequest.current?.selection !== selection) {
+          makeupBookingRequest.current = { selection, id: crypto.randomUUID() };
+        }
+        makeupRequestId = makeupBookingRequest.current.id;
+      }
+
       const result = await rebookClassWithValidation({
+        makeupRequestId,
         customerId,
         classId,
         dateTime: selectedDateTime,
@@ -364,13 +383,17 @@ export default function ProgressiveBookingFlow({
     <div className={styles.progressiveFlow}>
       <div className={styles.modalHeader}>
         <h2>
-          {language === "ja"
-            ? isFreeTrial
-              ? `${classCode || classId} の予約`
-              : `${classCode || classId} の予約変更`
-            : isFreeTrial
-              ? `Book ${classCode || `Class ${classId}`}`
-              : `Rebook ${classCode || `Class ${classId}`}`}
+          {makeupCreditExpiresAt
+            ? language === "ja"
+              ? "振替予約"
+              : "Makeup booking"
+            : language === "ja"
+              ? isFreeTrial
+                ? `${classCode || classId} の予約`
+                : `${classCode || classId} の予約変更`
+              : isFreeTrial
+                ? `Book ${classCode || `Class ${classId}`}`
+                : `Rebook ${classCode || `Class ${classId}`}`}
         </h2>
       </div>
       <div className={styles.sectionsContainer}>
@@ -472,6 +495,7 @@ export default function ProgressiveBookingFlow({
               >
                 <DateTimeSelection
                   onSlotSelect={handleSlotSelect}
+                  bookingDeadline={makeupCreditExpiresAt}
                   isFreeTrial={isFreeTrial}
                   language={language}
                   selectedInstructor={null}
@@ -513,6 +537,7 @@ export default function ProgressiveBookingFlow({
               >
                 <DateTimeSelection
                   onSlotSelect={handleSlotSelect}
+                  bookingDeadline={makeupCreditExpiresAt}
                   isFreeTrial={isFreeTrial}
                   language={language}
                   selectedInstructor={selectedInstructor}
@@ -599,17 +624,28 @@ export default function ProgressiveBookingFlow({
                         : "Attending children"}
                     </p>
                   </div>
+                  {isGroup && (
+                    <p>
+                      {language === "ja"
+                        ? "グループ全員の振替を予約します。事前に参加者全員と日程をご確認ください。"
+                        : "This rebooks the whole group. Please agree on the time with everyone before booking."}
+                    </p>
+                  )}
                   <div className={styles.childrenCheckboxes}>
-                    {childProfiles.map((child) => (
-                      <ChildCheckbox
-                        key={child.id}
-                        child={child}
-                        checked={selectedChildrenIds.some(
-                          (id) => id === child.id,
-                        )}
-                        onChange={handleChildChange}
-                      />
-                    ))}
+                    {childProfiles.map((child) =>
+                      isGroup ? (
+                        <p key={child.id}>{child.name}</p>
+                      ) : (
+                        <ChildCheckbox
+                          key={child.id}
+                          child={child}
+                          checked={selectedChildrenIds.some(
+                            (id) => id === child.id,
+                          )}
+                          onChange={handleChildChange}
+                        />
+                      ),
+                    )}
                   </div>
                 </div>
 

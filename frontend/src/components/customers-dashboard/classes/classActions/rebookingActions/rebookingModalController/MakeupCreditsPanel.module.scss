@@ -1,0 +1,116 @@
+@use "@/styles/variables.module.scss" as ui;
+
+.panel {
+  color: #222;
+  max-width: 52rem;
+  margin: 0 auto 1.25rem;
+  width: calc(100% - 2rem);
+  text-align: left;
+  padding-inline: clamp(0.5rem, 2vw, 1.25rem);
+
+  h3 {
+    margin: 0 0 0.65rem;
+    color: #555;
+    font-size: 0.875rem;
+  }
+
+  p {
+    margin: 0.65rem 0;
+    line-height: 1.5;
+  }
+}
+
+.actions,
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+
+  label {
+    display: grid;
+    gap: 0.35rem;
+    font-weight: 600;
+  }
+
+  input,
+  select,
+  button {
+    min-height: 2.5rem;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid #aaa;
+    border-radius: 0.35rem;
+    font: inherit;
+  }
+
+  button {
+    color: #fff;
+    background: #28435d;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+  }
+}
+
+.actions {
+  margin-bottom: 0.75rem;
+  gap: 0.4rem;
+
+  button {
+    min-height: 2rem;
+    background: #fff;
+    color: #28435d;
+
+    &[aria-pressed="true"] {
+      background: #e8eef4;
+      border-color: #28435d;
+      font-weight: 600;
+    }
+  }
+}
+
+.note {
+  flex: 1 1 12rem;
+}
+
+.history {
+  margin-top: 1rem;
+
+  summary {
+    width: fit-content;
+    cursor: pointer;
+  }
+
+  table {
+    width: 100%;
+    margin-top: 0.65rem;
+    border-collapse: collapse;
+  }
+
+  th,
+  td {
+    padding: 0.5rem;
+    border-bottom: 1px solid #ddd;
+    text-align: start;
+  }
+
+  td:nth-child(3) {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.form button.danger {
+  background: ui.$red-alert-hover;
+  border-color: ui.$red-alert-hover;
+
+  &:hover:not(:disabled) {
+    background: ui.$red-alert;
+  }
+}

@@ -342,6 +342,7 @@ export const InstructorCalendarSlotType = z.enum([
   "completed",
   "canceledByInstructor",
   "absence",
+  "program",
 ]);
 
 export const InstructorCalendarSlot = z.object({

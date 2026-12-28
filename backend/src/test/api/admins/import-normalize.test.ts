@@ -220,7 +220,9 @@ describe("POST /admins/import/normalize", () => {
     const plansCsv = response.body.files["plans.csv"] as string;
     expect(plansCsv).toContain("plan_ref,name,description,weekly_class_times");
     expect(plansCsv).toContain("1980円（週1回25分）");
-    expect(plansCsv).toContain("1480円（月2回25分）");
+    expect(plansCsv).toContain(
+      '"月1,880円プラン / 1,880 yen/month Plan",Two 25-minute classes per month,1,0,,true',
+    );
 
     const subscriptionsCsv = response.body.files["subscriptions.csv"] as string;
     expect(subscriptionsCsv).toContain(
@@ -291,7 +293,7 @@ describe("POST /admins/import/normalize", () => {
 
     const plansCsv = await zip.file("plans.csv")!.async("string");
     expect(plansCsv).toBe(
-      "plan_ref,name,description,weekly_class_times,english_background,termination_at",
+      "plan_ref,name,description,weekly_class_times,english_background,termination_at,twice_monthly",
     );
   });
 
@@ -341,6 +343,35 @@ describe("POST /admins/import/normalize", () => {
 });
 
 describe("POST /admins/import/execute", () => {
+  it("imports program slots separately from instructor absences", async () => {
+    const files = buildMinimalNormalizedFiles();
+    files["instructor_absences.csv"] = [
+      "instructor_ref,absent_at,program",
+      "IN0001,2025-01-13T09:00:00+09:00,CLUB",
+      "IN0001,2025-01-20T09:00:00+09:00,ALA",
+      "IN0001,2025-01-27T09:00:00+09:00,",
+    ].join("\n");
+
+    await executeNormalizedImportFiles(files);
+    expect(
+      await prisma.instructorProgramSlot.findMany({
+        select: { program: true },
+        orderBy: { dateTime: "asc" },
+      }),
+    ).toEqual([{ program: "CLUB" }, { program: "ALA" }]);
+    expect(await prisma.instructorAbsence.count()).toBe(1);
+
+    files["instructor_absences.csv"] += "\nIN0001,2025-01-13T00:00:00Z,";
+    expect(validateNormalizedImportFiles(files).issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          file: "instructor_absences.csv",
+          column: "instructor_ref,absent_at",
+        }),
+      ]),
+    );
+  });
+
   it("defines a clean-import policy for every application table", () => {
     const categorizedTables = [
       ...IMPORT_RESET_TABLES,
@@ -1122,6 +1153,45 @@ describe("POST /admins/import/execute", () => {
   });
 });
 
+describe("makeup balances in replacement imports", () => {
+  it("adds one grant per credit from the optional customer balance column", async () => {
+    const files = buildMinimalNormalizedFiles();
+    files["customers.csv"] = files["customers.csv"]
+      .replace("has_seen_welcome", "has_seen_welcome,makeup_credit_count")
+      .replace(",false\n", ",false,3\n");
+
+    await executeNormalizedImportFiles(files);
+    const entry = await prisma.makeupCreditEntry.findFirstOrThrow({
+      include: { customer: true },
+    });
+    expect(entry).toMatchObject({
+      kind: "imported",
+      customer: { email: "customer.one@example.com" },
+    });
+    expect(entry.expiresAt!.getTime() - entry.createdAt.getTime()).toBe(
+      180 * 24 * 60 * 60 * 1000,
+    );
+
+    await executeNormalizedImportFiles(files);
+    expect(await prisma.makeupCreditEntry.count()).toBe(3);
+  });
+
+  it("rejects a negative imported balance", () => {
+    const files = buildMinimalNormalizedFiles();
+    files["customers.csv"] = files["customers.csv"]
+      .replace("has_seen_welcome", "has_seen_welcome,makeup_credit_count")
+      .replace(",false\n", ",false,-1\n");
+    expect(validateNormalizedImportFiles(files).issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          file: "customers.csv",
+          column: "makeup_credit_count",
+        }),
+      ]),
+    );
+  });
+});
+
 describe("instructor birthdays in replacement imports", () => {
   it.each(["02-29", "12-31"])(
     "stores only month/day from %s",
@@ -1166,4 +1236,62 @@ describe("instructor birthdays in replacement imports", () => {
       ).not.toBeNull();
     },
   );
+});
+
+describe("Group class import", () => {
+  it("uses stable child references to share one recurring class and occurrence between households", async () => {
+    const files = buildMinimalNormalizedFiles();
+    files["customers.csv"] +=
+      "CU0002,Customer Two,customer.two@example.com,TempPass123!,Tokyo,,false\n";
+    files["children.csv"] += "CH0002,CU0002,Child Two,2016-03-02,\n";
+    files["recurring_class_attendance.csv"] += "RC0001,CH0002\n";
+    const withoutGroup = validateNormalizedImportFiles(files);
+    expect(withoutGroup.issues).toContainEqual(
+      expect.objectContaining({
+        file: "recurring_class_attendance.csv",
+        column: "child_ref",
+      }),
+    );
+
+    files["recurring_classes.csv"] =
+      "recurring_class_ref,subscription_ref,instructor_ref,start_at,end_at,is_group\n" +
+      "RC0001,SU0001,IN0001,2025-01-06T09:00:00+09:00,2025-12-31T09:00:00+09:00,true\n";
+    const validation = validateNormalizedImportFiles(files);
+    expect(validation.issues).toEqual([]);
+    const monthlyGroup = {
+      ...files,
+      "plans.csv": files["plans.csv"]
+        .trimEnd()
+        .split("\n")
+        .map((row, index) =>
+          index === 0 ? `${row},twice_monthly` : `${row},true`,
+        )
+        .join("\n"),
+    };
+    expect(validateNormalizedImportFiles(monthlyGroup).issues).toContainEqual(
+      expect.objectContaining({
+        file: "recurring_classes.csv",
+        column: "is_group",
+      }),
+    );
+    await executeNormalizedImportFiles(files);
+
+    const recurringClass = await prisma.recurringClass.findFirstOrThrow({
+      include: { recurringClassAttendance: true },
+    });
+    expect(recurringClass).toMatchObject({
+      isGroup: true,
+      recurringClassAttendance: [expect.anything(), expect.anything()],
+    });
+    const classes = await prisma.class.findMany({
+      where: { recurringClassId: recurringClass.id },
+      include: { classAttendance: true },
+    });
+    expect(classes).toMatchObject([
+      {
+        isGroup: true,
+        classAttendance: [expect.anything(), expect.anything()],
+      },
+    ]);
+  });
 });

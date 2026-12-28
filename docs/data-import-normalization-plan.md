@@ -161,6 +161,8 @@ Notes:
      - Exactly one row required in v1.
 12. `recurring_classes.csv`
    - Required columns: `recurring_class_ref,subscription_ref,instructor_ref,start_at,end_at`
+   - Optional final column `is_group` accepts `true` or `false`. An empty value defaults to `false`.
+   - A group uses one row with a scheduled instructor and a host subscription. Add every participating child, including the host household, to `recurring_class_attendance.csv` using the same recurring class reference. A group requires children from at least two distinct households.
    - Keys:
      - `recurring_class_ref` unique.
      - `subscription_ref` must exist in `subscriptions.csv` when provided.
@@ -177,6 +179,7 @@ Notes:
      - `class_ref` unique.
      - `customer_ref` must exist in `customers.csv`.
      - `instructor_ref`, `recurring_class_ref`, `subscription_ref` must exist in their files when provided.
+     - Dated group classes inherit the recurring roster. Use the host customer and subscription references and provide an instructor and date for each occurrence.
 15. `class_attendance.csv`
    - Required columns: `class_ref,child_ref`
    - Keys:

@@ -23,6 +23,7 @@ interface AllInstructorAvailabilityCalendarProps {
   ) => void;
   language: "ja" | "en";
   isFreeTrial: boolean;
+  bookingDeadline?: number;
   englishBackground: EnglishBackground;
 }
 
@@ -30,6 +31,7 @@ export default function AllInstructorAvailabilityCalendar({
   onSlotSelect,
   language,
   isFreeTrial,
+  bookingDeadline,
   englishBackground,
 }: AllInstructorAvailabilityCalendarProps) {
   const fetchSlots = useCallback(
@@ -86,6 +88,7 @@ export default function AllInstructorAvailabilityCalendar({
         onSlotSelect={handleSlotSelect}
         language={language}
         isFreeTrial={isFreeTrial}
+        bookingDeadline={bookingDeadline}
         showInstructorCount
       />
     </div>

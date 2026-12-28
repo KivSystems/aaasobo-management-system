@@ -6,6 +6,7 @@ import { EnglishBackground } from "../types";
 export const registerPlan = async (data: {
   name: string;
   weeklyClassTimes: number;
+  twiceMonthly?: boolean;
   description: string;
   englishBackground: EnglishBackground;
 }) => {

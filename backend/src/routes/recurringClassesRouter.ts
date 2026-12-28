@@ -1,5 +1,14 @@
 import express, { RequestHandler } from "express";
 import {
+  MonthlyClassSelectionQuery,
+  MonthlyClassSelectionRequest,
+  MonthlyClassSelectionOption,
+} from "../../../shared/schemas/monthlyClassSelection";
+import {
+  getMonthlyClassSelectionsController,
+  confirmMonthlyClassSelectionController,
+} from "../controllers/monthlyClassSelectionController";
+import {
   createRegularClassController,
   getRegularClassByIdController,
   getRegularClassesBySubscriptionIdController,
@@ -178,6 +187,47 @@ const routeConfigs = {
       ...updateConfig,
       method: "post" as const,
       handler: previewRegularClassController,
+    },
+  ],
+  "/monthly-selections": [
+    {
+      method: "get",
+      middleware: [verifyAuthentication(AUTH_ROLES.AC)] as RequestHandler[],
+      handler: getMonthlyClassSelectionsController,
+      querySchema: MonthlyClassSelectionQuery,
+      openapi: {
+        summary: "List monthly regular class dates",
+        description:
+          "Lists the current and next month for twice-monthly subscriptions",
+        responses: {
+          "200": {
+            description: "Monthly class selections",
+            schema: MonthlyClassSelectionOption.array(),
+          },
+        },
+      },
+    },
+    {
+      method: "post",
+      middleware: [verifyAuthentication(AUTH_ROLES.A)] as RequestHandler[],
+      handler: confirmMonthlyClassSelectionController,
+      bodySchema: MonthlyClassSelectionRequest,
+      openapi: {
+        summary: "Confirm monthly regular class dates",
+        description:
+          "Books the requested dates and releases the remaining reserved weeks",
+        responses: {
+          "204": { description: "Confirmed" },
+          "404": {
+            description: "Subscription not found",
+            schema: MessageErrorResponse,
+          },
+          "409": {
+            description: "Selection no longer available",
+            schema: MessageErrorResponse,
+          },
+        },
+      },
     },
   ],
   "/:id": [getByIdConfig, updateConfig],

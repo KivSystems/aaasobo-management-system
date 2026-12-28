@@ -37,6 +37,14 @@
     padding-left: ui.$space-4;
   }
 
+  &__credit {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    color: #555;
+  }
+
   &__freeTrialBadge {
     display: block;
     width: fit-content;
@@ -68,6 +76,8 @@
 
   &__button {
     display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
     justify-content: center;
     align-items: center;
   }

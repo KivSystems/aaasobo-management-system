@@ -26,15 +26,6 @@ export default function RebookableClassesList({
     hasRebookableClasses &&
     rebookableClasses.some((classItem) => classItem.isFreeTrial === false);
 
-  const rebookableTitle =
-    language === "ja"
-      ? hasFreeTrial
-        ? "予約するクラスをお選びください"
-        : "振替予約するクラスをお選びください"
-      : hasFreeTrial
-        ? "Please select the class to book."
-        : "Please select the class to rebook.";
-
   const noRebookableTitle =
     language === "ja"
       ? hasFreeTrial
@@ -57,7 +48,13 @@ export default function RebookableClassesList({
     <div className={styles.modal}>
       {hasRebookableClasses ? (
         <>
-          <h3 className={styles.modal__title}>{rebookableTitle}</h3>
+          {hasFreeTrial && (
+            <h3 className={styles.modal__title}>
+              {language === "ja"
+                ? "予約するクラスをお選びください"
+                : "Please select the class to book."}
+            </h3>
+          )}
 
           <Table className="rebookableClassList" headItems={headItems}>
             <RebookableClassList

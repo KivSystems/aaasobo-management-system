@@ -33,13 +33,8 @@ export default function RebookableClassList({
   const onBookingSuccess = useBookingSuccess();
   const timeZone = useCustomerTimeZone();
 
-  const handleRebook = (
-    id: number,
-    rebookableUntil: Date,
-    isFreeTrial: boolean,
-    classCode?: string,
-    subscription?: Subscription,
-  ) => {
+  const handleRebook = (classItem: RebookableClass) => {
+    const { id, rebookableUntil, isFreeTrial, makeupCreditCount } = classItem;
     const now = new Date().getTime();
 
     const hoursBefore = isFreeTrial
@@ -59,18 +54,20 @@ export default function RebookableClassList({
     }
 
     setSelectedClassId(id);
+    setMakeupCreditExpiresAt(
+      makeupCreditCount ? new Date(rebookableUntil).getTime() : undefined,
+    );
     setSelectedIsFreeTrial(isFreeTrial);
-    setSelectedClassCode(classCode || "");
-    setPlan(subscription?.plan);
+    setSelectedClass(classItem);
     setModalOpen(true);
   };
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [makeupCreditExpiresAt, setMakeupCreditExpiresAt] = useState<number>();
   const [selectedClassId, setSelectedClassId] = useState<number | null>(null);
   const [selectedIsFreeTrial, setSelectedIsFreeTrial] =
     useState<boolean>(false);
-  const [selectedClassCode, setSelectedClassCode] = useState<string>("");
-  const [plan, setPlan] = useState<Plan>();
+  const [selectedClass, setSelectedClass] = useState<RebookableClass>();
 
   if (!timeZone) return null;
 
@@ -111,11 +108,37 @@ export default function RebookableClassList({
               ? "Book"
               : "Rebook";
 
+        const creditCount = classItem.makeupCreditCount;
+        const creditSource = classItem.makeupCreditImported
+          ? language === "ja"
+            ? "移行分"
+            : "Imported"
+          : language === "ja"
+            ? "管理者調整"
+            : "Admin adjustment";
+
         return (
-          <li key={classItem.id} className={styles.listItem}>
+          <li
+            key={`${classItem.makeupCreditCount ? "makeup" : "class"}-${classItem.id}`}
+            className={styles.listItem}
+          >
             <div className={styles.listItem__dateTime}>
               <>
+                {creditCount ? (
+                  <div className={styles.listItem__credit}>
+                    <small>
+                      {creditSource}
+                      {creditCount > 1 &&
+                        (language === "ja"
+                          ? ` · 残り ${creditCount} 回`
+                          : ` · ${creditCount} remaining`)}
+                    </small>
+                  </div>
+                ) : null}
                 {bookableDateTime}
+                {classItem.isGroup && (
+                  <p>{language === "ja" ? "グループクラス" : "Group class"}</p>
+                )}
                 {isFreeTrial && (
                   <span className={styles.listItem__freeTrialBadge}>
                     {language === "ja" ? "無料トライアル" : "Free Trial"}
@@ -148,15 +171,7 @@ export default function RebookableClassList({
               <ActionButton
                 className="selectRebookingClass"
                 btnText={btnText}
-                onClick={() =>
-                  handleRebook(
-                    classItem.id,
-                    classItem.rebookableUntil,
-                    classItem.isFreeTrial,
-                    classItem.classCode,
-                    classItem.subscription,
-                  )
-                }
+                onClick={() => handleRebook(classItem)}
               />
             </div>
           </li>
@@ -168,13 +183,22 @@ export default function RebookableClassList({
           isOpen={modalOpen}
           onClose={() => setModalOpen(false)}
           classId={selectedClassId}
+          makeupCreditExpiresAt={makeupCreditExpiresAt}
+          key={`${Boolean(makeupCreditExpiresAt)}-${selectedClassId}`}
           isFreeTrial={selectedIsFreeTrial}
           language={language}
-          classCode={selectedClassCode}
-          childProfiles={childProfiles}
+          classCode={selectedClass?.classCode}
+          isGroup={selectedClass?.isGroup}
+          childProfiles={
+            selectedClass?.isGroup
+              ? childProfiles.filter((child) =>
+                  selectedClass.groupChildIds?.includes(child.id),
+                )
+              : childProfiles
+          }
           customerId={customerId}
           adminId={adminId}
-          plan={plan}
+          plan={selectedClass?.groupPlan ?? selectedClass?.subscription?.plan}
           onBookingSuccess={onBookingSuccess}
         />
       )}
