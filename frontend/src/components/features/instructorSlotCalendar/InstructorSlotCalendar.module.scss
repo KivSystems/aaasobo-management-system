@@ -108,13 +108,13 @@
 }
 
 .slotClub {
-  background: #f0e4f3 !important;
-  border-color: #c5a6d2 !important;
-  color: #63336f !important;
+  background: $program-club-background !important;
+  border-color: $program-club-border !important;
+  color: $program-club-text !important;
 }
 
 .slotAla {
-  background: #def3f2 !important;
-  border-color: #8ec6ca !important;
-  color: #155d68 !important;
+  background: $program-ala-background !important;
+  border-color: $program-ala-border !important;
+  color: $program-ala-text !important;
 }

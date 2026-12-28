@@ -585,18 +585,21 @@ export const getInstructorCalendarSlots = async (
       )
       .map((slot) => {
         const prefix = slot.program === "CLUB" ? "CA" : "ALA";
-        const name = slot.name;
-        const title =
-          !name || name === prefix
-            ? prefix
-            : name.startsWith(prefix + " ")
-              ? name
-              : prefix + " " + name;
+        const name = slot.name?.trim() ?? "";
+        // Source spreadsheet labels may prefix CA/ALA with decorative squares.
+        // Remove those only for display, without altering the stored name.
+        const unmarkedName = name.replace(/^[■\s]+/u, "");
+        const hasPrefix = unmarkedName.split(/\s+/, 1)[0] === prefix;
+        const title = !name
+          ? prefix
+          : hasPrefix
+            ? unmarkedName
+            : prefix + " " + name;
         return {
           start: slot.dateTime.toISOString(),
           end: new Date(slot.dateTime.getTime() + 25 * 60000).toISOString(),
           title,
-          color: slot.program === "CLUB" ? "#63336F" : "#155D68",
+          color: slot.program === "CLUB" ? "#804506" : "#583D78",
           program: slot.program,
           slotType: "program" as const,
         };

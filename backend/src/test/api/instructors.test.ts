@@ -156,13 +156,13 @@ describe("GET /instructors/:id/calendar-slots", () => {
         slotType: "program",
         title: "CA",
         program: "CLUB",
-        color: "#63336F",
+        color: "#804506",
       }),
       expect.objectContaining({
         slotType: "program",
         title: "ALA",
         program: "ALA",
-        color: "#155D68",
+        color: "#583D78",
       }),
       expect.objectContaining({
         slotType: "open",

@@ -391,7 +391,11 @@ describe("weekly admin program schedule management", () => {
       .post(endpoint)
       .set("Cookie", cookie)
       .send({
-        schedule: { ...rule(instructor.id), program: "CLUB", name: "CA Music" },
+        schedule: {
+          ...rule(instructor.id),
+          program: "CLUB",
+          name: "■CA Music",
+        },
       })
       .expect(200);
     await request(server)
@@ -400,11 +404,18 @@ describe("weekly admin program schedule management", () => {
       .send({
         schedule: {
           ...rule(instructor.id),
-          name: "ALA A1",
+          name: "■ ALA A1",
           startTime: "17:30",
         },
       })
       .expect(200);
+    expect(
+      (
+        await prisma.instructorProgramSchedule.findMany({
+          orderBy: { startTime: "asc" },
+        })
+      ).map((rule) => rule.name),
+    ).toEqual(["■CA Music", "■ ALA A1"]);
     const slots = await getInstructorCalendarSlots(
       instructor.id,
       monday,
@@ -414,12 +425,12 @@ describe("weekly admin program schedule management", () => {
     expect(slots.filter((slot) => slot.slotType === "program")).toEqual([
       expect.objectContaining({
         title: "CA Music",
-        color: "#63336F",
+        color: "#804506",
         program: "CLUB",
       }),
       expect.objectContaining({
         title: "ALA A1",
-        color: "#155D68",
+        color: "#583D78",
         program: "ALA",
       }),
     ]);

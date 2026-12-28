@@ -173,16 +173,16 @@
 .ala,
 .club {
   display: inline-block;
-  background: #e3e4ff;
-  color: #414298;
+  background: $program-ala-background;
+  color: $program-ala-text;
   padding: $space-1 $space-2;
   border-radius: $radius-sm;
   font-weight: 600;
   white-space: nowrap;
 }
 .club {
-  background: #eddfed;
-  color: #783d7b;
+  background: $program-club-background;
+  color: $program-club-text;
 }
 .error,
 .notice {

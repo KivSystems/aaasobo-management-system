@@ -87,10 +87,10 @@ test("admin registers and deletes a weekly ALA or Club schedule", async ({
     await expect(ala).toBeVisible();
     await expect(
       calendar.locator(".fc-event").filter({ hasText: "CA Arts and Crafts" }),
-    ).toHaveCSS("background-color", "rgb(240, 228, 243)");
+    ).toHaveCSS("background-color", "rgb(252, 229, 205)");
     await expect(
       calendar.locator(".fc-event").filter({ hasText: "ALA English Reading" }),
-    ).toHaveCSS("background-color", "rgb(222, 243, 242)");
+    ).toHaveCSS("background-color", "rgb(236, 229, 247)");
     await club.scrollIntoViewIfNeeded();
     await calendar.screenshot({
       path: testInfo.outputPath("program-instructor-calendar.png"),
@@ -120,8 +120,8 @@ test("admin registers and deletes a weekly ALA or Club schedule", async ({
     const ala = calendar
       .locator(".fc-event")
       .filter({ hasText: "ALA English Reading" });
-    await expect(club).toHaveCSS("background-color", "rgb(240, 228, 243)");
-    await expect(ala).toHaveCSS("background-color", "rgb(222, 243, 242)");
+    await expect(club).toHaveCSS("background-color", "rgb(252, 229, 205)");
+    await expect(ala).toHaveCSS("background-color", "rgb(236, 229, 247)");
     await club.scrollIntoViewIfNeeded();
     await calendar.screenshot({
       path: testInfo.outputPath("program-admin-calendar.png"),
