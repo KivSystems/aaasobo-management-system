@@ -83,13 +83,13 @@ describe("weekly admin program schedule management", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("stores one weekly rule, preserves history across edits and ends future recurrence", async () => {
+  it("stores one weekly rule and preserves history when deleted and registered again", async () => {
     let cookie = await createAdminAuthCookie();
     const instructor = await createInstructor();
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
-      .send({ replacement: rule(instructor.id) })
+      .send({ schedule: rule(instructor.id) })
       .expect(200, { removed: 0, created: 1 });
     const result = await request(server)
       .get(endpoint)
@@ -123,15 +123,19 @@ describe("weekly admin program schedule management", () => {
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
+      .send({ scheduleId: originalId })
+      .expect(200, { removed: 1, created: 0 });
+    await request(server)
+      .post(endpoint)
+      .set("Cookie", cookie)
       .send({
-        originalId,
-        replacement: {
+        schedule: {
           ...rule(instructor.id),
           program: "CLUB",
           startTime: "17:30",
         },
       })
-      .expect(200, { removed: 1, created: 1 });
+      .expect(200, { removed: 0, created: 1 });
     const active = await prisma.instructorProgramSchedule.findFirstOrThrow({
       where: { effectiveTo: null },
     });
@@ -154,7 +158,7 @@ describe("weekly admin program schedule management", () => {
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
-      .send({ originalId: active.id })
+      .send({ scheduleId: active.id })
       .expect(200, { removed: 1, created: 0 });
     expect(await prisma.instructorProgramSchedule.count()).toBe(2);
     expect(
@@ -181,7 +185,7 @@ describe("weekly admin program schedule management", () => {
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
-      .send({ originalId: active.id })
+      .send({ scheduleId: active.id })
       .expect(409);
   });
 
@@ -195,7 +199,7 @@ describe("weekly admin program schedule management", () => {
       await request(server)
         .post(endpoint)
         .set("Cookie", cookie)
-        .send({ replacement: rule(instructor.id) })
+        .send({ schedule: rule(instructor.id) })
         .expect(409);
       expect(await prisma.instructorProgramSchedule.count()).toBe(0);
       expect(await prisma.class.count()).toBe(1);
@@ -215,7 +219,7 @@ describe("weekly admin program schedule management", () => {
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
-      .send({ replacement: rule(instructor.id) })
+      .send({ schedule: rule(instructor.id) })
       .expect(409);
     await prisma.recurringClass.delete({ where: { id: future.id } });
     await prisma.recurringClass.create({
@@ -228,12 +232,12 @@ describe("weekly admin program schedule management", () => {
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
-      .send({ replacement: rule(instructor.id) })
+      .send({ schedule: rule(instructor.id) })
       .expect(200);
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
-      .send({ replacement: { ...rule(instructor.id), program: "CLUB" } })
+      .send({ schedule: { ...rule(instructor.id), program: "CLUB" } })
       .expect(409);
     expect(
       await prisma.instructorProgramSchedule.count({
@@ -255,7 +259,7 @@ describe("weekly admin program schedule management", () => {
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
-      .send({ replacement: rule(instructor.id) })
+      .send({ schedule: rule(instructor.id) })
       .expect(200);
     const startDate = monday;
     const endDate = "2027-05-04";
@@ -312,7 +316,7 @@ describe("weekly admin program schedule management", () => {
       request(server)
         .post(endpoint)
         .set("Cookie", cookie)
-        .send({ replacement: rule(instructor.id) }),
+        .send({ schedule: rule(instructor.id) }),
       book(),
     ]);
     const count = await prisma.instructorProgramSchedule.count({
@@ -340,7 +344,7 @@ describe("weekly admin program schedule management", () => {
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
-      .send({ replacement: rule(instructor.id) })
+      .send({ schedule: rule(instructor.id) })
       .expect(200);
     await createInstructorAbsence(instructor.id, at("2027-05-10"));
     const event = await createEvent({
@@ -399,7 +403,7 @@ describe("weekly admin program schedule management", () => {
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
-      .send({ replacement: { ...rule(instructor.id), program: "CLUB" } })
+      .send({ schedule: { ...rule(instructor.id), program: "CLUB" } })
       .expect(200);
     expect(
       await getProgramOccurrences(
@@ -417,18 +421,28 @@ describe("weekly admin program schedule management", () => {
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
-      .send({ replacement: { ...rule(instructor.id), weekday: 7 } })
+      .send({ schedule: { ...rule(instructor.id), weekday: 7 } })
       .expect(400);
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
-      .send({ replacement: { ...rule(instructor.id), startTime: "17:15" } })
+      .send({ schedule: { ...rule(instructor.id), startTime: "17:15" } })
       .expect(400);
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
-      .send({ originalId: 999 })
+      .send({ scheduleId: 999 })
       .expect(409);
+    await request(server)
+      .post(endpoint)
+      .set("Cookie", cookie)
+      .send({ scheduleId: 999, schedule: rule(instructor.id) })
+      .expect(400);
+    await request(server)
+      .post(endpoint)
+      .set("Cookie", cookie)
+      .send({ originalId: 999, replacement: rule(instructor.id) })
+      .expect(400);
     const unauthorized = await generateAuthCookie(instructor.id, "instructor");
     expect(
       (await request(server).get(endpoint).set("Cookie", unauthorized)).status,
@@ -438,7 +452,7 @@ describe("weekly admin program schedule management", () => {
         await request(server)
           .post(endpoint)
           .set("Cookie", unauthorized)
-          .send({ replacement: rule(instructor.id) })
+          .send({ schedule: rule(instructor.id) })
       ).status,
     ).toBeGreaterThanOrEqual(400);
   });

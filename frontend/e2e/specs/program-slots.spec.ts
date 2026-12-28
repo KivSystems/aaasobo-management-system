@@ -3,7 +3,7 @@ import { ADMIN_STATE } from "../global-setup";
 
 test.use({ storageState: ADMIN_STATE, viewport: { width: 1280, height: 900 } });
 
-test("admin registers, edits and ends a weekly ALA or Club schedule", async ({
+test("admin registers and deletes a weekly ALA or Club schedule", async ({
   page,
 }, testInfo) => {
   await page.goto("/admins/dashboard");
@@ -39,29 +39,21 @@ test("admin registers, edits and ends a weekly ALA or Club schedule", async ({
       path: testInfo.outputPath("program-list.png"),
       fullPage: false,
     });
-  await row.getByRole("button", { name: "編集", exact: true }).click();
-  await editor.getByLabel("開催種類").selectOption("CLUB");
-  await editor.getByLabel("曜日", { exact: true }).selectOption("3");
-  await editor.getByLabel("開始時刻（JST）").selectOption("15:30");
-  await editor.getByRole("button", { name: "変更を保存" }).click();
-  await expect(page.getByRole("status")).toHaveText(
-    "開催スケジュールを変更しました。",
-  );
-  const edited = page
-    .getByRole("row")
-    .filter({ hasText: "水曜日" })
-    .filter({ hasText: "15:30" });
-  await expect(edited).toContainText("クラブアーソボ");
-  await expect(row).toHaveCount(0);
-  await edited.getByRole("button", { name: "削除", exact: true }).click();
+  await expect(
+    row.getByRole("button", { name: "編集", exact: true }),
+  ).toHaveCount(0);
+  await row.getByRole("button", { name: /を削除$/ }).click();
   const confirmation = page.getByRole("region", {
     name: "開催スケジュールの削除確認",
   });
+  await confirmation.getByRole("button", { name: "キャンセル" }).click();
+  await expect(row).toHaveCount(1);
+  await row.getByRole("button", { name: /を削除$/ }).click();
   await confirmation.getByRole("button", { name: "削除する" }).click();
   await expect(page.getByRole("status")).toHaveText(
     "開催スケジュールを削除しました。",
   );
-  await expect(edited).toHaveCount(0);
+  await expect(row).toHaveCount(0);
   await page.reload();
-  await expect(edited).toHaveCount(0);
+  await expect(row).toHaveCount(0);
 });

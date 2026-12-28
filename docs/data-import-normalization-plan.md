@@ -396,7 +396,7 @@ New packages include `instructor_program_schedules.csv` with the header
 - `start_time`: JST HH:MM, on an hour or half-hour boundary.
 - `effective_from`: JST calendar date when the weekly rule begins. Each rule
   continues indefinitely (one DB row, not generated dated rows) until staff
-  change or end it. Administrative edits preserve past schedule versions.
+  end it. Deleting a weekly rule preserves its past schedule version.
 - Ordinary bookings, makeup bookings, reserved monthly slots, and overlapping
   recurring classes are conflicts. An absence or business closure suppresses
   that day's visible program occurrence without changing the weekly rule.

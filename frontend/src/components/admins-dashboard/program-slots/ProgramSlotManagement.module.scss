@@ -133,15 +133,36 @@
   text-align: left;
   padding: $space-3;
   border-bottom: 1px solid $border-light;
-  vertical-align: top;
+  vertical-align: middle;
 }
 .table th {
   color: white;
   background: $blue_primary;
   white-space: nowrap;
 }
-.table th:last-child {
-  min-width: 160px;
+.table .deleteColumn {
+  width: 70px;
+  text-align: center;
+}
+.deleteIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: $radius-control;
+  background: transparent;
+  color: #b91c1c;
+  cursor: pointer;
+}
+.deleteIcon svg {
+  width: 20px;
+  height: 20px;
+}
+.deleteIcon:hover:not(:disabled) {
+  background: #fee2e2;
+  border-color: #fecaca;
 }
 .ala,
 .club {

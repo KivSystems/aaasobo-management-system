@@ -8,15 +8,10 @@ const ProgramSchedule = z.object({
 });
 export type ProgramSchedule = z.infer<typeof ProgramSchedule>;
 
-export const ProgramSlotChangeRequest = z
-  .object({
-    originalId: z.number().int().positive().optional(),
-    replacement: ProgramSchedule.optional(),
-  })
-  .refine(
-    ({ originalId, replacement }) => originalId !== undefined || !!replacement,
-    "A schedule is required",
-  );
+export const ProgramSlotChangeRequest = z.union([
+  z.strictObject({ schedule: ProgramSchedule }),
+  z.strictObject({ scheduleId: z.number().int().positive() }),
+]);
 export type ProgramSlotChangeRequest = z.infer<typeof ProgramSlotChangeRequest>;
 
 export const ProgramSlotsResponse = z.object({

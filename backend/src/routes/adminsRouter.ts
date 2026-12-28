@@ -1186,9 +1186,9 @@ const changeProgramSlotsConfig = {
   bodySchema: ProgramSlotChangeRequest,
   handler: changeProgramSlotsController,
   openapi: {
-    summary: "Atomically create, replace or end a weekly program schedule",
+    summary: "Atomically create or end a weekly program schedule",
     description:
-      "Preserve schedule history without replacing existing bookings",
+      "Register or delete a weekly rule, preserving past occurrences",
     responses: {
       200: {
         description: "Changed program slots",
