@@ -2025,7 +2025,12 @@ async function resetImportTargetData(tx: TxClient) {
   await tx.$executeRawUnsafe(IMPORT_RESET_TRUNCATE_SQL);
 }
 
-async function insertValidatedRows(tx: TxClient, parsed: ParsedNormalizedRows) {
+async function insertValidatedRows(
+  tx: TxClient,
+  parsed: ParsedNormalizedRows,
+  customerPasswords: string[],
+  instructorPasswords: string[],
+) {
   const planIdByRef = new Map<string, number>();
   const createdPlans = await tx.plan.createManyAndReturn({
     data: parsed["plans.csv"].map((row) => ({
@@ -2049,9 +2054,6 @@ async function insertValidatedRows(tx: TxClient, parsed: ParsedNormalizedRows) {
   });
 
   const customerIdByRef = new Map<string, number>();
-  const customerPasswords = await Promise.all(
-    parsed["customers.csv"].map((row) => hashPassword(row.data.temp_password)),
-  );
   const createdCustomers = await tx.customer.createManyAndReturn({
     data: parsed["customers.csv"].map((row, index) => ({
       name: row.data.name,
@@ -2127,11 +2129,6 @@ async function insertValidatedRows(tx: TxClient, parsed: ParsedNormalizedRows) {
   });
 
   const instructorIdByRef = new Map<string, number>();
-  const instructorPasswords = await Promise.all(
-    parsed["instructors.csv"].map((row) =>
-      hashPassword(row.data.temp_password),
-    ),
-  );
   const createdInstructors = await tx.instructor.createManyAndReturn({
     data: parsed["instructors.csv"].map((row, index) => ({
       name: row.data.name,
@@ -2419,10 +2416,28 @@ export async function executeNormalizedImportFiles(
     throw new Error("Normalized import parsing failed");
   }
 
+  const [customerPasswords, instructorPasswords] = await Promise.all([
+    Promise.all(
+      parsed["customers.csv"].map((row) =>
+        hashPassword(row.data.temp_password),
+      ),
+    ),
+    Promise.all(
+      parsed["instructors.csv"].map((row) =>
+        hashPassword(row.data.temp_password),
+      ),
+    ),
+  ]);
+
   await prisma.$transaction(
     async (tx) => {
       await resetImportTargetData(tx);
-      await insertValidatedRows(tx, parsed);
+      await insertValidatedRows(
+        tx,
+        parsed,
+        customerPasswords,
+        instructorPasswords,
+      );
     },
     { timeout: IMPORT_TRANSACTION_TIMEOUT_MS },
   );
