@@ -287,6 +287,10 @@ function filterNormalizedFiles(
     recurringClasses.map((row) => row.recurring_class_ref),
   );
 
+  const classes = parsed["classes.csv"].rows.filter((row) =>
+    recurringClassRefs.has(row.recurring_class_ref),
+  );
+  const classRefs = new Set(classes.map((row) => row.class_ref));
   return {
     "plans.csv": csvFromRows(
       parsed["plans.csv"].header,
@@ -337,10 +341,12 @@ function filterNormalizedFiles(
           childRefs.has(row.child_ref),
       ),
     ),
-    "classes.csv": csvFromRows(parsed["classes.csv"].header, []),
+    "classes.csv": csvFromRows(parsed["classes.csv"].header, classes),
     "class_attendance.csv": csvFromRows(
       parsed["class_attendance.csv"].header,
-      [],
+      parsed["class_attendance.csv"].rows.filter(
+        (row) => classRefs.has(row.class_ref) && childRefs.has(row.child_ref),
+      ),
     ),
   };
 }

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import JSZip from "jszip";
 import { EnglishBackground } from "../../types";
+import { appendMonthlyReservations } from "./monthlyReservations";
 
 type CsvRow = string[];
 
@@ -1040,6 +1041,15 @@ export function normalizeRawScheduleCsvToPackage(
   const parsed = parseCsv(rawCsvContent);
   const rawRows = buildRawRows(parsed);
   const mapped = toRecordSet(rawRows, options);
+  const reservationRows: Parameters<typeof appendMonthlyReservations>[0] = {
+    ...mapped,
+    instructorAbsences: [],
+    events: DEFAULT_BUSINESS_EVENTS,
+    schedules: [],
+    classes: [],
+    classAttendance: [],
+  };
+  appendMonthlyReservations(reservationRows, new Date());
 
   const files: NormalizedFileMap = {
     "plans.csv": rowsToCsvWithHeaders("plans.csv", mapped.plans),
@@ -1078,8 +1088,11 @@ export function normalizeRawScheduleCsvToPackage(
       "recurring_class_attendance.csv",
       mapped.recurringClassAttendance,
     ),
-    "classes.csv": rowsToCsvWithHeaders("classes.csv", []),
-    "class_attendance.csv": rowsToCsvWithHeaders("class_attendance.csv", []),
+    "classes.csv": rowsToCsvWithHeaders("classes.csv", reservationRows.classes),
+    "class_attendance.csv": rowsToCsvWithHeaders(
+      "class_attendance.csv",
+      reservationRows.classAttendance,
+    ),
   };
 
   const normalizedRowsByFile: Record<NormalizedFileName, number> = {
@@ -1096,8 +1109,8 @@ export function normalizeRawScheduleCsvToPackage(
     "system_status.csv": 1,
     "recurring_classes.csv": mapped.recurringClasses.length,
     "recurring_class_attendance.csv": mapped.recurringClassAttendance.length,
-    "classes.csv": 0,
-    "class_attendance.csv": 0,
+    "classes.csv": reservationRows.classes.length,
+    "class_attendance.csv": reservationRows.classAttendance.length,
   };
 
   return {

@@ -3,6 +3,7 @@ import request from "supertest";
 import JSZip from "jszip";
 import { Prisma } from "@prisma/client";
 import { server } from "../../../server";
+import { appendMonthlyReservations } from "../../../services/adminImport/monthlyReservations";
 import { generateNormalizedImportFixture } from "../../../seed/generateNormalizedImportFixture";
 import { validateNormalizedImportFiles } from "../../../services/adminImport";
 import {
@@ -878,6 +879,30 @@ describe("POST /admins/import/execute", () => {
     expect(validateNormalizedImportFiles(files).issues).toEqual([]);
     expect(rows["customers.csv"]).toHaveLength(500);
     expect(rows["subscriptions.csv"]).toHaveLength(550);
+    const reservations = rows["classes.csv"].filter(
+      (row) => row.status === "reservedMonthly",
+    );
+    const monthlySubscriptions = rows["subscriptions.csv"].filter(
+      (row) => row.plan_ref === "PL0005",
+    );
+    expect(new Set(reservations.map((row) => row.subscription_ref))).toEqual(
+      new Set(monthlySubscriptions.map((row) => row.subscription_ref)),
+    );
+    expect(
+      reservations.every(
+        (row) =>
+          !row.rebookable_until &&
+          row.date_time >= "2099-01-03T15:00:00.000Z" &&
+          row.date_time < "2099-02-28T15:00:00.000Z",
+      ),
+    ).toBe(true);
+    const reservedRefs = new Set(reservations.map((row) => row.class_ref));
+    expect(
+      rows["class_attendance.csv"].filter((row) =>
+        reservedRefs.has(row.class_ref),
+      ),
+    ).toHaveLength(reservations.length * 2);
+
     expect(
       rows["recurring_classes.csv"].filter((row) => row.is_group === "true"),
     ).toHaveLength(25);
@@ -1259,6 +1284,110 @@ describe("instructor birthdays in replacement imports", () => {
       ).not.toBeNull();
     },
   );
+});
+
+describe("Monthly reservations import", () => {
+  it("generates remaining current and next month slots, respecting closures, program slots and existing bookings", () => {
+    const rows: Parameters<typeof appendMonthlyReservations>[0] = {
+      plans: [{ plan_ref: "PL0001", name: "月2回" }],
+      subscriptions: [
+        {
+          subscription_ref: "SU0001",
+          plan_ref: "PL0001",
+          customer_ref: "CU0001",
+          start_at: "2026-12-01T00:00:00+09:00",
+          end_at: "",
+        },
+      ],
+      recurringClasses: [
+        {
+          recurring_class_ref: "RC0001",
+          subscription_ref: "SU0001",
+          instructor_ref: "IN0001",
+          start_at: "2026-12-07T09:00:00+09:00",
+          end_at: "",
+        },
+      ],
+      recurringClassAttendance: [
+        { recurring_class_ref: "RC0001", child_ref: "CH0001" },
+      ],
+      instructorSchedules: [
+        {
+          instructor_ref: "IN0001",
+          effective_from: "2026-12-01",
+          effective_to: "",
+          timezone: "Asia/Tokyo",
+          weekday: "1",
+          start_time: "09:00",
+        },
+      ],
+      instructorAbsences: [
+        { instructor_ref: "IN0001", absent_at: "2027-01-18T09:00:00+09:00" },
+      ],
+      events: [{ event_ref: "EV0001", name: "お休み / No Class" }],
+      schedules: [{ event_ref: "EV0001", date: "2027-01-11" }],
+      classes: [
+        {
+          class_ref: "CL0001",
+          customer_ref: "CU0002",
+          instructor_ref: "IN0001",
+          recurring_class_ref: "RC0002",
+          subscription_ref: "SU0002",
+          date_time: "2027-01-04T09:00:00+09:00",
+          status: "booked",
+          rebookable_until: "",
+          class_code: "existing",
+          is_free_trial: "false",
+        },
+      ],
+      classAttendance: [],
+    };
+    appendMonthlyReservations(rows, new Date("2026-12-28T00:00:00+09:00"));
+    expect(
+      rows.classes
+        .filter((c) => c.status === "reservedMonthly")
+        .map((c) => c.date_time),
+    ).toEqual(["2026-12-28T00:00:00.000Z", "2027-01-25T00:00:00.000Z"]);
+    expect(rows.classAttendance).toEqual([
+      { class_ref: "CL0002", child_ref: "CH0001" },
+      { class_ref: "CL0003", child_ref: "CH0001" },
+    ]);
+  });
+
+  it("imports the explicit monthly reservations and attendance without generating extra classes", async () => {
+    const files = buildMinimalNormalizedFiles();
+    files["plans.csv"] = files["plans.csv"].replace(
+      "Starter,Starter plan",
+      "月2回,Starter plan",
+    );
+    files["classes.csv"] = files["classes.csv"].replace(
+      "booked,2025-01-06T06:00:00+09:00,",
+      "reservedMonthly,,",
+    );
+    expect(validateNormalizedImportFiles(files).issues).toEqual([]);
+    await executeNormalizedImportFiles(files);
+    const occurrences = await prisma.class.findMany({
+      include: { classAttendance: true },
+    });
+    expect(occurrences).toMatchObject([
+      {
+        status: "reservedMonthly",
+        rebookableUntil: null,
+        classAttendance: [expect.anything()],
+      },
+    ]);
+    expect(await prisma.monthlyClassSelection.count()).toBe(0);
+  });
+  it("rejects a monthly reservation on a regular plan", () => {
+    const files = buildMinimalNormalizedFiles();
+    files["classes.csv"] = files["classes.csv"].replace(
+      "booked,2025-01-06T06:00:00+09:00,",
+      "reservedMonthly,,",
+    );
+    expect(validateNormalizedImportFiles(files).issues).toContainEqual(
+      expect.objectContaining({ file: "classes.csv", column: "status" }),
+    );
+  });
 });
 
 describe("Group class import", () => {

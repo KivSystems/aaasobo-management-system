@@ -7,6 +7,8 @@ import {
   type NormalizedFileName,
 } from "../services/adminImport/normalize";
 
+import { appendMonthlyReservations } from "../services/adminImport/monthlyReservations";
+
 const TIMEZONE = "Asia/Tokyo";
 const TZ_OFFSET = "+09:00";
 const FAKER_SEED = 20250301;
@@ -1035,6 +1037,21 @@ export async function generateNormalizedImportFixture(
     "class_attendance.csv": classAttendance,
   };
 
+  appendMonthlyReservations(
+    {
+      plans: rows["plans.csv"],
+      subscriptions: rows["subscriptions.csv"],
+      recurringClasses: rows["recurring_classes.csv"],
+      recurringClassAttendance: rows["recurring_class_attendance.csv"],
+      instructorSchedules: rows["instructor_schedules.csv"],
+      instructorAbsences: rows["instructor_absences.csv"],
+      events: rows["events.csv"],
+      schedules: rows["schedules.csv"],
+      classes: rows["classes.csv"],
+      classAttendance: rows["class_attendance.csv"],
+    },
+    new Date(`${options.completedUntil}T23:59:59.999+09:00`),
+  );
   const files = rowsToFileMap(rows);
   const zipFileName = `normalized-import-${options.from}_to_${options.to}.zip`;
 
