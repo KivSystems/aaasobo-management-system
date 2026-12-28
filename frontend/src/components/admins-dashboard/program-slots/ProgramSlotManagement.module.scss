@@ -1,0 +1,204 @@
+@use "@/styles/variables.module.scss" as *;
+
+.container {
+  background: $white-background;
+  border-radius: $radius-md;
+  padding: $space-4;
+  width: 100%;
+  color: $text-dark;
+}
+.heading,
+.listHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-4;
+  flex-wrap: wrap;
+}
+.heading h1 {
+  font-size: $font-2xl;
+  margin: 0;
+}
+.heading p,
+.hint {
+  color: $text-medium;
+  font-size: $font-sm;
+  margin: $space-2 0 $space-4;
+  line-height: $line-body;
+}
+.listHeader h2,
+.editor h2 {
+  font-size: $font-lg;
+  margin: 0 0 $space-2;
+}
+.listHeader span {
+  font-size: $font-sm;
+  color: $text-medium;
+}
+.filters,
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-4;
+  align-items: end;
+  margin-bottom: $space-4;
+}
+.filters label,
+.fields label {
+  display: flex;
+  flex-direction: column;
+  gap: $space-1;
+  font-size: $font-sm;
+  font-weight: 600;
+}
+.filters select,
+.fields select,
+.fields input {
+  background: white;
+  border: 1px solid $border-medium;
+  border-radius: $radius-control;
+  color: $text-dark;
+  font-family: inherit;
+  font-size: $font-sm;
+  padding: $space-2;
+  min-width: 145px;
+  min-height: 40px;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  flex-wrap: wrap;
+}
+.editor .actions {
+  justify-content: flex-end;
+}
+.primary,
+.secondary,
+.danger,
+.textButton {
+  border: 1px solid $blue_primary;
+  border-radius: $radius-control;
+  background: white;
+  color: $blue_primary;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: $font-sm;
+  padding: $button-padding;
+  white-space: nowrap;
+}
+.primary {
+  background: $blue_primary;
+  color: white;
+}
+.primary:hover:not(:disabled) {
+  background: $blue_primary_hover;
+}
+.secondary:hover:not(:disabled) {
+  background: $light-purple;
+}
+.danger {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: white;
+}
+.textButton {
+  background: transparent;
+  color: #9b3232;
+  border: none;
+  padding: $space-2;
+}
+.textButton:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.container button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.editor {
+  background: white;
+  border: 1px solid $border-light;
+  border-radius: $radius-md;
+  margin: $space-4 0 $space-6;
+  padding: $space-4;
+}
+.tableScroll {
+  overflow-x: auto;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 665px;
+  font-size: $font-sm;
+  background: white;
+}
+.table th,
+.table td {
+  text-align: left;
+  padding: $space-3;
+  border-bottom: 1px solid $border-light;
+  vertical-align: top;
+}
+.table th {
+  color: white;
+  background: $blue_primary;
+  white-space: nowrap;
+}
+.table th:last-child {
+  min-width: 160px;
+}
+.ala,
+.club {
+  display: inline-block;
+  background: #e3e4ff;
+  color: #414298;
+  padding: $space-1 $space-2;
+  border-radius: $radius-sm;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.club {
+  background: #eddfed;
+  color: #783d7b;
+}
+.weekday {
+  display: block;
+  color: $text-medium;
+  margin: $space-1 0;
+}
+.dates {
+  color: $blue_primary;
+  font-size: $font-xs;
+}
+.dates summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+.dateItem {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+}
+.dateItem span {
+  color: $text-dark;
+}
+.dateItem button {
+  font-size: $font-xs;
+}
+.error,
+.notice {
+  border-radius: $radius-control;
+  padding: $space-3;
+}
+.error {
+  color: #991b1b;
+  background: #fee2e2;
+}
+.notice {
+  color: #166534;
+  background: #dcfce7;
+}
+.empty {
+  text-align: center !important;
+  color: $text-medium;
+}

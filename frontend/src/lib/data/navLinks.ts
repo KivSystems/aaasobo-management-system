@@ -72,6 +72,11 @@ export function getLinks(
       icon: CalendarDaysIcon,
     },
     {
+      name: "ALA・クラブ開催枠",
+      href: "/admins/program-slots",
+      icon: CalendarIcon,
+    },
+    {
       name: "クラスリスト",
       href: "/admins/class-list",
       icon: ClipboardDocumentListIcon,

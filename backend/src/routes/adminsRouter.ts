@@ -1,3 +1,12 @@
+import {
+  changeProgramSlotsController,
+  getProgramSlotsController,
+} from "../controllers/instructorProgramController";
+import {
+  ProgramSlotChangeRequest,
+  ProgramSlotChangeResponse,
+  ProgramSlotsResponse,
+} from "../../../shared/schemas/programSlots";
 import { listClassChangeHistory } from "../services/classChangeHistoryService";
 import express, { RequestHandler } from "express";
 import { z } from "zod";
@@ -1158,7 +1167,45 @@ const incrementalInstructorImportConfig = {
   ),
 } as const;
 
+const getProgramSlotsConfig = {
+  method: "get" as const,
+  middleware: [verifyAuthentication(AUTH_ROLES.A)] as RequestHandler[],
+  handler: getProgramSlotsController,
+  openapi: {
+    summary: "List future ALA and Club program slots",
+    description:
+      "List upcoming imported and registered program slots and active instructors",
+    responses: {
+      200: { description: "Program slots", schema: ProgramSlotsResponse },
+    },
+  },
+} as const;
+
+const changeProgramSlotsConfig = {
+  method: "post" as const,
+  middleware: [verifyAuthentication(AUTH_ROLES.A)] as RequestHandler[],
+  bodySchema: ProgramSlotChangeRequest,
+  handler: changeProgramSlotsController,
+  openapi: {
+    summary: "Atomically create, replace or remove future program slots",
+    description:
+      "Make single or weekly batch changes without replacing other bookings",
+    responses: {
+      200: {
+        description: "Changed program slots",
+        schema: ProgramSlotChangeResponse,
+      },
+      400: {
+        description: "Invalid dates or instructor",
+        schema: MessageErrorResponse,
+      },
+      409: { description: "Schedule conflict", schema: MessageErrorResponse },
+    },
+  },
+} as const;
+
 const validatedRouteConfigs = {
+  "/program-slots": [getProgramSlotsConfig, changeProgramSlotsConfig],
   "/:id": [updateAdminConfig],
   "/admin-list": [getAllAdminsConfig],
   "/admin-list/:id": [deleteAdminConfig, getAdminConfig],

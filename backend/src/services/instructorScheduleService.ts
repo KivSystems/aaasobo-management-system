@@ -431,6 +431,7 @@ export const getInstructorAvailableSlots = async (
       const hasConflict = await loadRecurringClassConflictChecker(
         db,
         instructorId,
+        jst(startDate),
       );
       return availableSlots.filter((slot) => {
         const occurrence = new Date(slot.dateTime);

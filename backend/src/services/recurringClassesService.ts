@@ -1,6 +1,9 @@
 import { ClassChangeActor } from "../../../shared/schemas/classChangeHistory";
 import { recordClassChange } from "./classChangeHistoryService";
-import { loadRecurringClassConflictChecker } from "./recurringClassConflictService";
+import {
+  loadRecurringClassConflictChecker,
+  weeklySlotLockKey,
+} from "./recurringClassConflictService";
 import { createHash } from "node:crypto";
 import { loadCalendarClasses } from "./schedulePreviewService";
 import type { SchedulePreview } from "../../../shared/schemas/schedulePreview";
@@ -93,7 +96,11 @@ async function conflictingRegularClassExists(
   startDate: Date,
   excludeId = -1,
 ): Promise<boolean> {
-  const hasConflict = await loadRecurringClassConflictChecker(tx, instructorId);
+  const hasConflict = await loadRecurringClassConflictChecker(
+    tx,
+    instructorId,
+    startDate,
+  );
   return hasConflict(weekday, startTime, startDate, excludeId);
 }
 
@@ -270,7 +277,11 @@ async function createRecurringClass(
   if (firstOccurrence < subscription.startAt)
     throw new Error("Regular class cannot start before subscription");
 
-  // Check for conflicting regular classes
+  // Serialize new weekly reservations with admin program registration for this slot.
+  const weeklyKey = weeklySlotLockKey(instructorId, weekday, startTime);
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${weeklyKey}))`;
+
+  // Check for conflicting regular classes and all future dated program slots.
   const hasConflict = await conflictingRegularClassExists(
     tx,
     instructorId,
@@ -822,6 +833,12 @@ export const updateRegularClass = async (
   actor?: ClassChangeActor,
 ) =>
   serializableTransaction(async (tx) => {
+    const weeklyKey = weeklySlotLockKey(
+      params.instructorId,
+      params.weekday,
+      params.startTime,
+    );
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${weeklyKey}))`;
     const prepared = await prepareRegularClassChange(tx, params);
     if (params.previewToken && params.previewToken !== prepared.previewToken)
       throw new Error("Schedule changed. Review the preview again.");
