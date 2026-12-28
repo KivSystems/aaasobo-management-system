@@ -368,8 +368,8 @@ describe("weekly admin program schedule management", () => {
         .filter((slot) => slot.slotType === "program")
         .map((slot) => [slot.start, slot.title]),
     ).toEqual([
-      [at("2027-05-03").toISOString(), "Story Time"],
-      [at("2027-05-24").toISOString(), "Story Time"],
+      [at("2027-05-03").toISOString(), "ALA Story Time"],
+      [at("2027-05-24").toISOString(), "ALA Story Time"],
     ]);
     expect(
       slots
@@ -382,6 +382,47 @@ describe("weekly admin program schedule management", () => {
         .some((slot) => slot.start === at("2027-05-17").toISOString()),
     ).toBe(false);
     expect(await prisma.instructorProgramSchedule.count()).toBe(1);
+  });
+
+  it("distinguishes CA and ALA, preserving existing matching prefixes", async () => {
+    const cookie = await createAdminAuthCookie();
+    const instructor = await availableInstructor();
+    await request(server)
+      .post(endpoint)
+      .set("Cookie", cookie)
+      .send({
+        schedule: { ...rule(instructor.id), program: "CLUB", name: "CA Music" },
+      })
+      .expect(200);
+    await request(server)
+      .post(endpoint)
+      .set("Cookie", cookie)
+      .send({
+        schedule: {
+          ...rule(instructor.id),
+          name: "ALA A1",
+          startTime: "17:30",
+        },
+      })
+      .expect(200);
+    const slots = await getInstructorCalendarSlots(
+      instructor.id,
+      monday,
+      "2027-05-04",
+      "Asia/Tokyo",
+    );
+    expect(slots.filter((slot) => slot.slotType === "program")).toEqual([
+      expect.objectContaining({
+        title: "CA Music",
+        color: "#63336F",
+        program: "CLUB",
+      }),
+      expect.objectContaining({
+        title: "ALA A1",
+        color: "#155D68",
+        program: "ALA",
+      }),
+    ]);
   });
 
   it("retains legacy dated blocks without inferring a weekly schedule", async () => {

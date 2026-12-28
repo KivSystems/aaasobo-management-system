@@ -583,14 +583,24 @@ export const getInstructorCalendarSlots = async (
           !absenceTimes.has(slot.dateTime.toISOString()) &&
           !noClassBusinessDateKeys.has(toJstDateKey(slot.dateTime)),
       )
-      .map((slot) => ({
-        start: slot.dateTime.toISOString(),
-        end: new Date(slot.dateTime.getTime() + 25 * 60000).toISOString(),
-        title:
-          slot.name ?? (slot.program === "CLUB" ? "クラブアーソボ" : "ALA"),
-        color: "#4F5685",
-        slotType: "program" as const,
-      }));
+      .map((slot) => {
+        const prefix = slot.program === "CLUB" ? "CA" : "ALA";
+        const name = slot.name;
+        const title =
+          !name || name === prefix
+            ? prefix
+            : name.startsWith(prefix + " ")
+              ? name
+              : prefix + " " + name;
+        return {
+          start: slot.dateTime.toISOString(),
+          end: new Date(slot.dateTime.getTime() + 25 * 60000).toISOString(),
+          title,
+          color: slot.program === "CLUB" ? "#63336F" : "#155D68",
+          program: slot.program,
+          slotType: "program" as const,
+        };
+      });
 
     const businessEventSlots = businessSchedules.map((schedule) => {
       const dateKey = extractDate(schedule.date);

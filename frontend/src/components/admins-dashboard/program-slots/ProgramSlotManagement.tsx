@@ -181,9 +181,9 @@ export default function ProgramSlotManagement({
                 </select>
               </label>
               <label>
-                開催種類
+                種類
                 <select
-                  aria-label="開催種類"
+                  aria-label="種類"
                   value={registration.program}
                   onChange={(e) =>
                     updateRegistration({
@@ -238,10 +238,6 @@ export default function ProgramSlotManagement({
                 </select>
               </label>
             </div>
-            <p className={styles.hint}>
-              毎週{DAYS[registration.weekday]}曜日 {registration.startTime}
-              （25分）。既存予約との重複がある場合は登録できません。
-            </p>
             {error && (
               <p role="alert" className={styles.error}>
                 {error}
@@ -268,7 +264,7 @@ export default function ProgramSlotManagement({
                   !registration.name.trim()
                 }
               >
-                {pending ? "登録中…" : "登録する"}
+                {pending ? "登録中…" : "登録"}
               </button>
             </div>
           </form>
