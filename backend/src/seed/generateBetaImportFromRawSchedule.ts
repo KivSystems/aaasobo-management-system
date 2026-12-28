@@ -320,6 +320,10 @@ function filterNormalizedFiles(
       parsed["instructor_absences.csv"].header,
       [],
     ),
+    "instructor_program_schedules.csv": csvFromRows(
+      parsed["instructor_program_schedules.csv"].header,
+      [],
+    ),
     "events.csv": csvFromRows(
       parsed["events.csv"].header,
       parsed["events.csv"].rows,

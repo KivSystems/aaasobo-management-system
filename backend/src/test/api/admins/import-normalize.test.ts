@@ -63,6 +63,8 @@ function buildMinimalNormalizedFiles() {
     "instructor_schedules.csv":
       "instructor_ref,effective_from,effective_to,timezone,weekday,start_time\nIN0001,2025-01-01,2025-12-31,Asia/Tokyo,1,09:00\n",
     "instructor_absences.csv": "instructor_ref,absent_at\n",
+    "instructor_program_schedules.csv":
+      "instructor_ref,program,weekday,start_time,effective_from,name\n",
     "events.csv": "event_ref,name,color\nEV0001,Regular,#00AAFF\n",
     "schedules.csv": "schedule_ref,date,event_ref\nSD0001,2025-01-06,EV0001\n",
     "system_status.csv": "status\nRunning\n",
@@ -179,6 +181,7 @@ describe("POST /admins/import/normalize", () => {
       "events.csv",
       "instructor_absences.csv",
       "instructor_fees.csv",
+      "instructor_program_schedules.csv",
       "instructor_schedules.csv",
       "instructors.csv",
       "plans.csv",
@@ -282,6 +285,7 @@ describe("POST /admins/import/normalize", () => {
       "events.csv",
       "instructor_absences.csv",
       "instructor_fees.csv",
+      "instructor_program_schedules.csv",
       "instructor_schedules.csv",
       "instructors.csv",
       "plans.csv",
@@ -344,33 +348,103 @@ describe("POST /admins/import/normalize", () => {
 });
 
 describe("POST /admins/import/execute", () => {
-  it("imports program slots separately from instructor absences", async () => {
+  it("imports weekly program schedules separately from instructor absences and rejects dated legacy program rows", async () => {
     const files = buildMinimalNormalizedFiles();
-    files["instructor_absences.csv"] = [
-      "instructor_ref,absent_at,program",
-      "IN0001,2025-01-13T09:00:00+09:00,CLUB",
-      "IN0001,2025-01-20T09:00:00+09:00,ALA",
-      "IN0001,2025-01-27T09:00:00+09:00,",
-    ].join("\n");
-
+    files["instructor_program_schedules.csv"] +=
+      "IN0001,CLUB,1,09:30,2025-01-01,Arts and Crafts\nIN0001,ALA,3,09:00,2025-01-01,Story Time\n";
+    files["instructor_absences.csv"] += "IN0001,2025-01-13T09:30:00+09:00\n";
     await executeNormalizedImportFiles(files);
     expect(
-      await prisma.instructorProgramSlot.findMany({
-        select: { program: true },
-        orderBy: { dateTime: "asc" },
+      await prisma.instructorProgramSchedule.findMany({
+        select: {
+          program: true,
+          name: true,
+          weekday: true,
+          startTime: true,
+          effectiveFrom: true,
+        },
+        orderBy: { weekday: "asc" },
       }),
-    ).toEqual([{ program: "CLUB" }, { program: "ALA" }]);
+    ).toEqual([
+      {
+        program: "CLUB",
+        name: "Arts and Crafts",
+        weekday: 1,
+        startTime: new Date("1970-01-01T09:30:00Z"),
+        effectiveFrom: new Date("2025-01-01T00:00:00+09:00"),
+      },
+      {
+        program: "ALA",
+        name: "Story Time",
+        weekday: 3,
+        startTime: new Date("1970-01-01T09:00:00Z"),
+        effectiveFrom: new Date("2025-01-01T00:00:00+09:00"),
+      },
+    ]);
+    expect(await prisma.instructorProgramSlot.count()).toBe(0);
     expect(await prisma.instructorAbsence.count()).toBe(1);
 
-    files["instructor_absences.csv"] += "\nIN0001,2025-01-13T00:00:00Z,";
-    expect(validateNormalizedImportFiles(files).issues).toEqual(
+    files["instructor_absences.csv"] =
+      "instructor_ref,absent_at,program\nIN0001,2025-01-13T09:30:00+09:00,CLUB\n";
+    expect(validateNormalizedImportFiles(files).issues).toContainEqual(
+      expect.objectContaining({
+        file: "instructor_absences.csv",
+        column: "program",
+        message: expect.stringContaining("instructor_program_schedules.csv"),
+      }),
+    );
+    const {
+      "instructor_program_schedules.csv": _newFile,
+      ...oldNoProgramFiles
+    } = buildMinimalNormalizedFiles();
+    expect(validateNormalizedImportFiles(oldNoProgramFiles).isValid).toBe(true);
+    const oldWeekly = {
+      ...oldNoProgramFiles,
+      "instructor_program_schedules.csv":
+        "instructor_ref,program,weekday,start_time,effective_from\nIN0001,CLUB,1,09:30,2025-01-01\n",
+    };
+    expect(validateNormalizedImportFiles(oldWeekly).isValid).toBe(true);
+    const unnamed = {
+      ...oldWeekly,
+      "instructor_program_schedules.csv":
+        "instructor_ref,program,weekday,start_time,effective_from,name\nIN0001,CLUB,1,09:30,2025-01-01,\n",
+    };
+    expect(validateNormalizedImportFiles(unnamed).issues).toContainEqual(
+      expect.objectContaining({
+        file: "instructor_program_schedules.csv",
+        column: "name",
+      }),
+    );
+  });
+
+  it("rejects overlapping weekly program schedules and existing or future ordinary classes", () => {
+    const files = buildMinimalNormalizedFiles();
+    files["instructor_program_schedules.csv"] +=
+      "IN0001,ALA,1,09:00,2025-01-01,Story Time\n";
+    const issues = validateNormalizedImportFiles(files).issues;
+    expect(issues).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          file: "instructor_absences.csv",
-          column: "instructor_ref,absent_at",
+          file: "classes.csv",
+          message: expect.stringContaining("Weekly program schedule"),
+        }),
+        expect.objectContaining({
+          file: "recurring_classes.csv",
+          message: expect.stringContaining("Weekly program schedule"),
         }),
       ]),
     );
+    files["instructor_program_schedules.csv"] +=
+      "IN0001,CLUB,1,09:00,2025-02-01,Arts and Crafts\n";
+    expect(validateNormalizedImportFiles(files).issues).toContainEqual(
+      expect.objectContaining({
+        file: "instructor_program_schedules.csv",
+        message: expect.stringContaining("Duplicate"),
+      }),
+    );
+    files["instructor_program_schedules.csv"] =
+      "instructor_ref,program,weekday,start_time,effective_from,name\nIN0001,ALA,1,09:00,2026-01-01,Story Time\n";
+    expect(validateNormalizedImportFiles(files).isValid).toBe(true);
   });
 
   it("defines a clean-import policy for every application table", () => {
@@ -910,8 +984,14 @@ describe("POST /admins/import/execute", () => {
       rows["customers.csv"].filter((row) => row.makeup_credit_count === "2"),
     ).toHaveLength(1);
     expect(
-      rows["instructor_absences.csv"].map(({ program }) => program),
-    ).toEqual(["CLUB", "ALA"]);
+      rows["instructor_program_schedules.csv"].map(({ program, name }) => [
+        program,
+        name,
+      ]),
+    ).toEqual([
+      ["CLUB", "Arts and Crafts"],
+      ["ALA", "English Reading"],
+    ]);
   });
 
   it("generates dense UI-review data with compatible plans and instructors", async () => {

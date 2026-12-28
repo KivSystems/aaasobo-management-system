@@ -1,0 +1,203 @@
+@use "@/styles/variables.module.scss" as *;
+
+.container {
+  background: $white-background;
+  border-radius: $radius-md;
+  padding: $space-4;
+  width: 100%;
+  color: $text-dark;
+}
+.heading,
+.listHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-4;
+  flex-wrap: wrap;
+}
+.heading h1 {
+  font-size: $font-2xl;
+  margin: 0;
+}
+.heading {
+  margin-bottom: $space-4;
+}
+.hint {
+  color: $text-medium;
+  font-size: $font-sm;
+  margin: $space-2 0 $space-4;
+  line-height: $line-body;
+}
+.listHeader h2,
+.panel h2 {
+  font-size: $font-lg;
+  margin: 0 0 $space-2;
+}
+.listHeader span {
+  font-size: $font-sm;
+  color: $text-medium;
+}
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-4;
+  align-items: end;
+  margin-bottom: $space-4;
+}
+.fields label {
+  display: flex;
+  flex-direction: column;
+  gap: $space-1;
+  font-size: $font-sm;
+  font-weight: 600;
+}
+.fields select,
+.fields input {
+  background: white;
+  border: 1px solid $border-medium;
+  border-radius: $radius-control;
+  color: $text-dark;
+  font-family: inherit;
+  font-size: $font-sm;
+  padding: $space-2;
+  min-width: 145px;
+  min-height: 40px;
+}
+.fields input {
+  width: 200px;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  flex-wrap: wrap;
+}
+.panel .actions {
+  justify-content: flex-end;
+}
+.primary,
+.secondary,
+.danger,
+.textButton {
+  border: 1px solid $blue_primary;
+  border-radius: $radius-control;
+  background: white;
+  color: $blue_primary;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: $font-sm;
+  padding: $button-padding;
+  white-space: nowrap;
+}
+.primary {
+  background: $blue_primary;
+  color: white;
+}
+.primary:hover:not(:disabled) {
+  background: $blue_primary_hover;
+}
+.secondary:hover:not(:disabled) {
+  background: $light-purple;
+}
+.danger {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: white;
+}
+.textButton {
+  background: transparent;
+  color: #9b3232;
+  border: none;
+  padding: $space-2;
+}
+.textButton:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.container button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.panel {
+  background: white;
+  border: 1px solid $border-light;
+  border-radius: $radius-md;
+  margin: $space-4 0 $space-6;
+  padding: $space-4;
+}
+.tableScroll {
+  overflow-x: auto;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 570px;
+  font-size: $font-sm;
+  background: white;
+}
+.table th,
+.table td {
+  text-align: left;
+  padding: $space-3;
+  border-bottom: 1px solid $border-light;
+  vertical-align: middle;
+}
+.table th {
+  color: white;
+  background: $blue_primary;
+  white-space: nowrap;
+}
+.table .deleteColumn {
+  width: 70px;
+  text-align: center;
+}
+.deleteIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: $radius-control;
+  background: transparent;
+  color: #b91c1c;
+  cursor: pointer;
+}
+.deleteIcon svg {
+  width: 20px;
+  height: 20px;
+}
+.deleteIcon:hover:not(:disabled) {
+  background: #fee2e2;
+  border-color: #fecaca;
+}
+.ala,
+.club {
+  display: inline-block;
+  background: $program-ala-background;
+  color: $program-ala-text;
+  padding: $space-1 $space-2;
+  border-radius: $radius-sm;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.club {
+  background: $program-club-background;
+  color: $program-club-text;
+}
+.error,
+.notice {
+  border-radius: $radius-control;
+  padding: $space-3;
+}
+.error {
+  color: #991b1b;
+  background: #fee2e2;
+}
+.notice {
+  color: #166534;
+  background: #dcfce7;
+}
+.empty {
+  text-align: center !important;
+  color: $text-medium;
+}

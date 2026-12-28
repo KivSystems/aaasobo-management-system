@@ -98,7 +98,23 @@
 }
 
 .slotProgram {
-  background: rgba(#4f5685, 0.08) !important;
-  border-color: rgba(#4f5685, 0.2) !important;
-  color: #4f5685 !important;
+  .eventBlock {
+    color: inherit;
+  }
+
+  .statusBadge {
+    text-transform: none;
+  }
+}
+
+.slotClub {
+  background: $program-club-background !important;
+  border-color: $program-club-border !important;
+  color: $program-club-text !important;
+}
+
+.slotAla {
+  background: $program-ala-background !important;
+  border-color: $program-ala-border !important;
+  color: $program-ala-text !important;
 }

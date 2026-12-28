@@ -38,6 +38,7 @@ type SlotCalendarEvent = {
     | "none";
   extendedProps: {
     slotType: InstructorCalendarSlotType;
+    program?: InstructorCalendarSlot["program"];
     classId?: number;
   };
 };
@@ -113,6 +114,7 @@ const buildSlotEvent = (slot: InstructorCalendarSlot): SlotCalendarEvent => ({
   display: slot.slotType === "businessEvent" ? "background" : "auto",
   extendedProps: {
     slotType: slot.slotType,
+    program: slot.program,
     classId: slot.classId,
   },
 });
@@ -250,6 +252,15 @@ export default function InstructorSlotCalendar({
             program: styles.slotProgram,
           };
 
+          if (slotType === "program") {
+            return [
+              styles.calendarEvent,
+              styles.slotProgram,
+              arg.event.extendedProps.program === "CLUB"
+                ? styles.slotClub
+                : styles.slotAla,
+            ];
+          }
           return [styles.calendarEvent, classMap[slotType as TimedSlotType]];
         }}
         selectable={false}

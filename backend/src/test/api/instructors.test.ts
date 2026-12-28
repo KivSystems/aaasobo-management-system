@@ -152,8 +152,18 @@ describe("GET /instructors/:id/calendar-slots", () => {
       .query({ start: "2025-07-07", end: "2025-07-08", timezone: "Asia/Tokyo" })
       .expect(200);
     expect(response.body.data).toEqual([
-      expect.objectContaining({ slotType: "program", title: "クラブアーソボ" }),
-      expect.objectContaining({ slotType: "program", title: "ALA" }),
+      expect.objectContaining({
+        slotType: "program",
+        title: "CA",
+        program: "CLUB",
+        color: "#804506",
+      }),
+      expect.objectContaining({
+        slotType: "program",
+        title: "ALA",
+        program: "ALA",
+        color: "#583D78",
+      }),
       expect.objectContaining({
         slotType: "open",
         start: "2025-07-07T02:00:00.000Z",

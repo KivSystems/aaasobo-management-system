@@ -1,3 +1,4 @@
+import { getProgramOccurrences } from "./programScheduleOccurrences";
 import type { InstructorCalendarSlot } from "../../../shared/schemas/instructors";
 import { loadRecurringClassConflictChecker } from "./recurringClassConflictService";
 import { prisma } from "../../prisma/prismaClient";
@@ -431,6 +432,7 @@ export const getInstructorAvailableSlots = async (
       const hasConflict = await loadRecurringClassConflictChecker(
         db,
         instructorId,
+        jst(startDate),
       );
       return availableSlots.filter((slot) => {
         const occurrence = new Date(slot.dateTime);
@@ -483,12 +485,9 @@ export const getInstructorCalendarSlots = async (
             absentAt: { gte: jst(startDate), lt: jst(endDate) },
           },
         }),
-        prisma.instructorProgramSlot.findMany({
-          where: {
-            instructorId,
-            dateTime: { gte: jst(startDate), lt: jst(endDate) },
-          },
-        }),
+        getProgramOccurrences(prisma, jst(startDate), jst(endDate), [
+          instructorId,
+        ]),
         prisma.class.findMany({
           where: {
             instructorId,
@@ -575,13 +574,36 @@ export const getInstructorCalendarSlots = async (
         slotType: "open" as const,
       }));
 
-    const programCalendarSlots = programSlots.map((slot) => ({
-      start: slot.dateTime.toISOString(),
-      end: new Date(slot.dateTime.getTime() + 25 * 60000).toISOString(),
-      title: slot.program === "CLUB" ? "クラブアーソボ" : "ALA",
-      color: "#4F5685",
-      slotType: "program" as const,
-    }));
+    const absenceTimes = new Set(
+      absences.map((absence) => absence.absentAt.toISOString()),
+    );
+    const programCalendarSlots = programSlots
+      .filter(
+        (slot) =>
+          !absenceTimes.has(slot.dateTime.toISOString()) &&
+          !noClassBusinessDateKeys.has(toJstDateKey(slot.dateTime)),
+      )
+      .map((slot) => {
+        const prefix = slot.program === "CLUB" ? "CA" : "ALA";
+        const name = slot.name?.trim() ?? "";
+        // Source spreadsheet labels may prefix CA/ALA with decorative squares.
+        // Remove those only for display, without altering the stored name.
+        const unmarkedName = name.replace(/^[■\s]+/u, "");
+        const hasPrefix = unmarkedName.split(/\s+/, 1)[0] === prefix;
+        const title = !name
+          ? prefix
+          : hasPrefix
+            ? unmarkedName
+            : prefix + " " + name;
+        return {
+          start: slot.dateTime.toISOString(),
+          end: new Date(slot.dateTime.getTime() + 25 * 60000).toISOString(),
+          title,
+          color: slot.program === "CLUB" ? "#804506" : "#583D78",
+          program: slot.program,
+          slotType: "program" as const,
+        };
+      });
 
     const businessEventSlots = businessSchedules.map((schedule) => {
       const dateKey = extractDate(schedule.date);
@@ -832,13 +854,7 @@ const getSlotConstraints = async (
           absentAt: { gte: jst(startDate), lt: jst(endDate) },
         },
       }),
-      db.instructorProgramSlot.findMany({
-        where: {
-          instructorId,
-          dateTime: { gte: jst(startDate), lt: jst(endDate) },
-        },
-        select: { dateTime: true },
-      }),
+      getProgramOccurrences(db, jst(startDate), jst(endDate), [instructorId]),
       db.class.findMany({
         where: {
           instructorId,
@@ -922,10 +938,7 @@ const getAllInstructorsConstraints = async (
       },
       orderBy: { effectiveFrom: "asc" },
     }),
-    prisma.instructorProgramSlot.findMany({
-      where: { dateTime: { gte: jst(startDate), lt: jst(endDate) } },
-      select: { instructorId: true, dateTime: true },
-    }),
+    getProgramOccurrences(prisma, jst(startDate), jst(endDate)),
     prisma.instructorAbsence.findMany({
       where: {
         absentAt: {
@@ -1002,10 +1015,7 @@ const getInstructorsConstraintsByType = async (
       },
       orderBy: { effectiveFrom: "asc" },
     }),
-    prisma.instructorProgramSlot.findMany({
-      where: { dateTime: { gte: jst(startDate), lt: jst(endDate) } },
-      select: { instructorId: true, dateTime: true },
-    }),
+    getProgramOccurrences(prisma, jst(startDate), jst(endDate)),
     prisma.instructorAbsence.findMany({
       where: {
         absentAt: {

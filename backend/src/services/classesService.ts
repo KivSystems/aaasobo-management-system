@@ -1,3 +1,8 @@
+import {
+  getWeeklyParts,
+  lockWeeklySlots,
+  weeklySlotLockKey,
+} from "./programScheduleOccurrences";
 import { ClassChangeActor } from "../../../shared/schemas/classChangeHistory";
 import { recordClassSnapshot } from "./classChangeHistoryService";
 import { Prisma, Status } from "@prisma/client";
@@ -1093,6 +1098,10 @@ const lockInstructorSlot = async (
   newClass: NewClassToRebookType,
 ) => {
   if (!newClass.instructorId || !newClass.dateTime) return;
+  const parts = getWeeklyParts(new Date(newClass.dateTime));
+  await lockWeeklySlots(tx, [
+    weeklySlotLockKey(newClass.instructorId, parts.weekday, parts.startTime),
+  ]);
   const lockKey = `instructor:${newClass.instructorId}:${new Date(
     newClass.dateTime,
   ).toISOString()}`;

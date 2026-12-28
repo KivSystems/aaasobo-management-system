@@ -1,3 +1,7 @@
+import {
+  firstWeeklyOccurrence,
+  getWeeklyParts,
+} from "../programScheduleOccurrences";
 import { isTwiceMonthlyPlan } from "./monthlyReservations";
 import { InstructorBirthday } from "../../../../shared/schemas/instructors";
 import JSZip from "jszip";
@@ -10,6 +14,7 @@ import {
 import { hashPassword } from "../../utils/commonUtils";
 import {
   MANDATORY_NORMALIZED_FILES,
+  NORMALIZED_FILES,
   NORMALIZED_HEADERS,
   normalizeCsvCell,
   parseCsv,
@@ -95,6 +100,10 @@ type RowByFile = {
   "instructor_absences.csv": Record<"instructor_ref" | "absent_at", string> & {
     program?: string;
   };
+  "instructor_program_schedules.csv": Record<
+    "instructor_ref" | "program" | "weekday" | "start_time" | "effective_from",
+    string
+  > & { name?: string };
   "events.csv": Record<"event_ref" | "name" | "color", string>;
   "schedules.csv": Record<"schedule_ref" | "date" | "event_ref", string>;
   "system_status.csv": Record<"status", string>;
@@ -139,6 +148,7 @@ type RequiredHeaderKeysFor<K extends NormalizedFileName> = {
 
 const OPTIONAL_TRAILING_HEADER: Partial<Record<NormalizedFileName, string>> = {
   "instructor_absences.csv": "program",
+  "instructor_program_schedules.csv": "name",
   "customers.csv": "makeup_credit_count",
   "plans.csv": "twice_monthly",
   "recurring_classes.csv": "is_group",
@@ -210,6 +220,7 @@ export const IMPORT_RESET_TABLES = [
   "Customer",
   "InstructorAbsence",
   "InstructorProgramSlot",
+  "InstructorProgramSchedule",
   "InstructorSlot",
   "InstructorSchedule",
   "InstructorFee",
@@ -248,6 +259,9 @@ type ParsedNormalizedRows = {
   >[];
   "instructor_absences.csv": RowEnvelope<
     RowByFile["instructor_absences.csv"]
+  >[];
+  "instructor_program_schedules.csv": RowEnvelope<
+    RowByFile["instructor_program_schedules.csv"]
   >[];
   "events.csv": RowEnvelope<RowByFile["events.csv"]>[];
   "schedules.csv": RowEnvelope<RowByFile["schedules.csv"]>[];
@@ -583,6 +597,14 @@ function parseNormalizedRows(
       files["instructor_absences.csv"] ?? "",
       issues,
     ),
+    "instructor_program_schedules.csv":
+      files["instructor_program_schedules.csv"] === undefined
+        ? []
+        : parseFileRows(
+            "instructor_program_schedules.csv",
+            files["instructor_program_schedules.csv"],
+            issues,
+          ),
     "events.csv": parseFileRows(
       "events.csv",
       files["events.csv"] ?? "",
@@ -627,7 +649,7 @@ export async function extractNormalizedFilesFromZip(
   const zip = await JSZip.loadAsync(zipBuffer);
   const files: Partial<Record<NormalizedFileName, string>> = {};
 
-  for (const fileName of MANDATORY_NORMALIZED_FILES) {
+  for (const fileName of NORMALIZED_FILES) {
     const entry = zip.file(fileName);
     if (!entry) {
       continue;
@@ -670,6 +692,8 @@ export function validateNormalizedImportFiles(
     "instructor_fees.csv": parsed["instructor_fees.csv"].length,
     "instructor_schedules.csv": parsed["instructor_schedules.csv"].length,
     "instructor_absences.csv": parsed["instructor_absences.csv"].length,
+    "instructor_program_schedules.csv":
+      parsed["instructor_program_schedules.csv"].length,
     "events.csv": parsed["events.csv"].length,
     "schedules.csv": parsed["schedules.csv"].length,
     "system_status.csv": parsed["system_status.csv"].length,
@@ -1083,8 +1107,110 @@ export function validateNormalizedImportFiles(
     );
   }
 
-  const classOccupancy = new Set<string>();
+  const programByWeeklySlot = new Map<
+    string,
+    RowEnvelope<RowByFile["instructor_program_schedules.csv"]>
+  >();
+  const instructorByRef = new Map(
+    parsed["instructors.csv"].map(({ data }) => [data.instructor_ref, data]),
+  );
+  for (const row of parsed["instructor_program_schedules.csv"]) {
+    const file = "instructor_program_schedules.csv";
+    const {
+      instructor_ref,
+      program,
+      weekday,
+      start_time,
+      effective_from,
+      name,
+    } = row.data;
+    if (name !== undefined && (!name || name.length > 200))
+      addIssue(
+        issues,
+        file,
+        row.rowNumber,
+        "name",
+        "Name must be 1-200 characters",
+      );
+    for (const column of [
+      "instructor_ref",
+      "program",
+      "weekday",
+      "start_time",
+      "effective_from",
+    ] as const)
+      assertRequired(issues, file, row.rowNumber, column, row.data[column]);
+    assertRefFormat(
+      issues,
+      file,
+      row.rowNumber,
+      "instructor_ref",
+      instructor_ref,
+    );
+    assertDate(issues, file, row.rowNumber, "effective_from", effective_from);
+    if (!Object.values(InstructorProgram).some((value) => value === program))
+      addIssue(
+        issues,
+        file,
+        row.rowNumber,
+        "program",
+        "program must be CLUB or ALA",
+      );
+    if (!/^[0-6]$/.test(weekday))
+      addIssue(issues, file, row.rowNumber, "weekday", "weekday must be 0-6");
+    if (!/^(?:[01][0-9]|2[0-3]):(?:00|30)$/.test(start_time))
+      addIssue(
+        issues,
+        file,
+        row.rowNumber,
+        "start_time",
+        "start_time must be a half-hour JST slot (HH:MM)",
+      );
+    if (
+      !isValidDate(effective_from) ||
+      !/^[0-6]$/.test(weekday) ||
+      !/^(?:[01][0-9]|2[0-3]):(?:00|30)$/.test(start_time)
+    )
+      continue;
+    const key = [instructor_ref, weekday, start_time].join("|");
+    if (programByWeeklySlot.has(key))
+      addIssue(
+        issues,
+        file,
+        row.rowNumber,
+        null,
+        "Duplicate instructor weekly program slot",
+      );
+    programByWeeklySlot.set(key, row);
+    const terminationAt = instructorByRef.get(instructor_ref)?.termination_at;
+    if (
+      terminationAt &&
+      Date.parse(terminationAt) <=
+        firstWeeklyOccurrence(
+          Number(weekday),
+          start_time,
+          new Date(`${effective_from}T00:00:00+09:00`),
+        ).getTime()
+    )
+      addIssue(
+        issues,
+        file,
+        row.rowNumber,
+        "instructor_ref",
+        "Instructor terminates before the first program occurrence",
+      );
+  }
+  function programForDate(instructorRef: string, dateTime: string) {
+    const date = new Date(dateTime);
+    if (!Number.isFinite(date.getTime())) return undefined;
+    const { weekday, startTime } = getWeeklyParts(date);
+    return programByWeeklySlot.get(
+      [instructorRef, weekday, startTime].join("|"),
+    );
+  }
+
   const monthlyOccupancy = new Set<string>();
+  const classOccupancy = new Set<string>();
   for (const row of parsed["classes.csv"]) {
     if (
       !["booked", "rebooked", "completed", "reservedMonthly"].includes(
@@ -1109,42 +1235,57 @@ export function validateNormalizedImportFiles(
     }
     classOccupancy.add(key);
     if (row.data.status === "reservedMonthly") monthlyOccupancy.add(key);
-  }
-  for (const row of parsed["instructor_absences.csv"]) {
+    const program = programForDate(row.data.instructor_ref, row.data.date_time);
     if (
-      row.data.program &&
-      !Object.values(InstructorProgram).some(
-        (program) => program === row.data.program,
-      )
-    ) {
+      program &&
+      Date.parse(row.data.date_time) >=
+        Date.parse(`${program.data.effective_from}T00:00:00+09:00`)
+    )
+      addIssue(
+        issues,
+        "classes.csv",
+        row.rowNumber,
+        "date_time",
+        "Weekly program schedule overlaps an occupied class",
+      );
+  }
+  for (const row of parsed["recurring_classes.csv"]) {
+    const program = programForDate(row.data.instructor_ref, row.data.start_at);
+    if (!program) continue;
+    const first = firstWeeklyOccurrence(
+      Number(program.data.weekday),
+      program.data.start_time,
+      new Date(
+        Math.max(
+          Date.parse(row.data.start_at),
+          Date.parse(`${program.data.effective_from}T00:00:00+09:00`),
+        ),
+      ),
+    );
+    if (!row.data.end_at || first.getTime() < Date.parse(row.data.end_at))
+      addIssue(
+        issues,
+        "recurring_classes.csv",
+        row.rowNumber,
+        "start_at",
+        "Weekly program schedule overlaps a recurring class",
+      );
+  }
+
+  for (const row of parsed["instructor_absences.csv"]) {
+    if (row.data.program)
       addIssue(
         issues,
         "instructor_absences.csv",
         row.rowNumber,
         "program",
-        "program must be CLUB or ALA",
+        "Legacy dated program slots must be moved to instructor_program_schedules.csv with explicit weekday, start_time and effective_from",
       );
-    }
     if (
-      row.data.program &&
-      classOccupancy.has(
-        instructorTimeKey(row.data.instructor_ref, row.data.absent_at),
-      )
-    ) {
-      addIssue(
-        issues,
-        "instructor_absences.csv",
-        row.rowNumber,
-        "absent_at",
-        "Program slot overlaps an occupied class",
-      );
-    }
-    if (
-      !row.data.program &&
       monthlyOccupancy.has(
         instructorTimeKey(row.data.instructor_ref, row.data.absent_at),
       )
-    ) {
+    )
       addIssue(
         issues,
         "instructor_absences.csv",
@@ -1152,7 +1293,6 @@ export function validateNormalizedImportFiles(
         "absent_at",
         "Instructor absence overlaps a monthly reservation",
       );
-    }
     assertRequired(
       issues,
       "instructor_absences.csv",
@@ -1776,6 +1916,18 @@ export function validateNormalizedImportFiles(
     );
   }
 
+  for (const row of parsed["instructor_program_schedules.csv"]) {
+    assertExists(
+      issues,
+      "instructor_program_schedules.csv",
+      row.rowNumber,
+      "instructor_ref",
+      row.data.instructor_ref,
+      instructorRefs,
+      "instructors.csv",
+    );
+  }
+
   for (const row of parsed["schedules.csv"]) {
     assertExists(
       issues,
@@ -2295,9 +2447,7 @@ async function insertValidatedRows(
     });
   }
 
-  const blockedTimes = parsed["instructor_absences.csv"];
-  const absenceRows = blockedTimes.filter((row) => !row.data.program);
-  const programRows = blockedTimes.filter((row) => Boolean(row.data.program));
+  const absenceRows = parsed["instructor_absences.csv"];
   if (absenceRows.length > 0) {
     await tx.instructorAbsence.createMany({
       data: absenceRows.map((row) => ({
@@ -2306,12 +2456,16 @@ async function insertValidatedRows(
       })),
     });
   }
+  const programRows = parsed["instructor_program_schedules.csv"];
   if (programRows.length > 0) {
-    await tx.instructorProgramSlot.createMany({
+    await tx.instructorProgramSchedule.createMany({
       data: programRows.map((row) => ({
         instructorId: instructorIdByRef.get(row.data.instructor_ref)!,
-        dateTime: new Date(row.data.absent_at),
         program: row.data.program as InstructorProgram,
+        name: row.data.name ?? null,
+        weekday: Number(row.data.weekday),
+        startTime: parseTimeAsDate(row.data.start_time),
+        effectiveFrom: new Date(`${row.data.effective_from}T00:00:00+09:00`),
       })),
     });
   }

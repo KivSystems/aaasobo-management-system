@@ -97,6 +97,11 @@ export function getLinks(
       icon: UsersIcon,
     },
     {
+      name: "ALA・クラブアーソボ",
+      href: "/admins/program-slots",
+      icon: CalendarIcon,
+    },
+    {
       name: "アーソボカレンダー",
       href: "/admins/business-calendar",
       icon: CalendarDaysIcon,

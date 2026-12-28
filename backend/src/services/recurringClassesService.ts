@@ -1,6 +1,10 @@
 import { ClassChangeActor } from "../../../shared/schemas/classChangeHistory";
 import { recordClassChange } from "./classChangeHistoryService";
 import { loadRecurringClassConflictChecker } from "./recurringClassConflictService";
+import {
+  getProgramOccurrences,
+  weeklySlotLockKey,
+} from "./programScheduleOccurrences";
 import { createHash } from "node:crypto";
 import { loadCalendarClasses } from "./schedulePreviewService";
 import type { SchedulePreview } from "../../../shared/schemas/schedulePreview";
@@ -85,15 +89,19 @@ function getNextWeekdayOccurrence(
   return result;
 }
 
-async function conflictingRegularClassExists(
+async function getRecurringSlotConflict(
   tx: Prisma.TransactionClient,
   instructorId: number,
   weekday: number,
   startTime: string,
   startDate: Date,
   excludeId = -1,
-): Promise<boolean> {
-  const hasConflict = await loadRecurringClassConflictChecker(tx, instructorId);
+): Promise<"regular" | "program" | null> {
+  const hasConflict = await loadRecurringClassConflictChecker(
+    tx,
+    instructorId,
+    startDate,
+  );
   return hasConflict(weekday, startTime, startDate, excludeId);
 }
 
@@ -270,8 +278,12 @@ async function createRecurringClass(
   if (firstOccurrence < subscription.startAt)
     throw new Error("Regular class cannot start before subscription");
 
-  // Check for conflicting regular classes
-  const hasConflict = await conflictingRegularClassExists(
+  // Serialize new weekly reservations with admin program registration for this slot.
+  const weeklyKey = weeklySlotLockKey(instructorId, weekday, startTime);
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${weeklyKey}))`;
+
+  // Check for conflicting regular classes and all future dated program slots.
+  const hasConflict = await getRecurringSlotConflict(
     tx,
     instructorId,
     weekday,
@@ -279,6 +291,9 @@ async function createRecurringClass(
     firstOccurrence,
   );
 
+  if (hasConflict === "program") {
+    throw new Error("Instructor is not available at the requested time slot");
+  }
   if (hasConflict) {
     throw new Error("Regular class already exists at this time slot");
   }
@@ -411,10 +426,12 @@ async function planClassDates(
     tx.instructorAbsence.findMany({
       where: { instructorId, absentAt: { in: dates } },
     }),
-    tx.instructorProgramSlot.findMany({
-      where: { instructorId, dateTime: { in: dates } },
-      select: { dateTime: true },
-    }),
+    getProgramOccurrences(
+      tx,
+      dates[0],
+      new Date(dates[dates.length - 1].getTime() + 1),
+      [instructorId],
+    ),
     getSchedulesByEventNameAndDate(
       REBOOKABLE_NO_CLASS_EVENT_NAME,
       new Date(dates[0].toISOString().slice(0, 10)),
@@ -422,7 +439,11 @@ async function planClassDates(
       tx,
     ),
   ]);
-  if (programSlots.length > 0) {
+  if (
+    programSlots.some((slot) =>
+      dates.some((date) => date.getTime() === slot.dateTime.getTime()),
+    )
+  ) {
     throw new Error("Instructor is not available at the requested time slot");
   }
   return dates.map((dateTime) => ({
@@ -701,16 +722,17 @@ async function prepareRegularClassChange(
     ))
   )
     throw new Error("Instructor is not available at the requested time slot");
-  if (
-    await conflictingRegularClassExists(
-      tx,
-      instructorId,
-      weekday,
-      startTime,
-      firstOccurrence,
-      recurringClassId,
-    )
-  )
+  const slotConflict = await getRecurringSlotConflict(
+    tx,
+    instructorId,
+    weekday,
+    startTime,
+    firstOccurrence,
+    recurringClassId,
+  );
+  if (slotConflict === "program")
+    throw new Error("Instructor is not available at the requested time slot");
+  if (slotConflict)
     throw new Error("Regular class already exists at this time slot");
   const { rows, events } = await loadCalendarClasses(tx, customerId);
   const cutoff = getRecurringClassTerminationCutoff(
@@ -822,6 +844,13 @@ export const updateRegularClass = async (
   actor?: ClassChangeActor,
 ) =>
   serializableTransaction(async (tx) => {
+    const weeklyKey = weeklySlotLockKey(
+      params.instructorId,
+      params.weekday,
+      params.startTime,
+    );
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${weeklyKey}))`;
+    await tx.$queryRaw`SELECT id FROM "Instructor" WHERE id = ${params.instructorId} FOR NO KEY UPDATE`;
     const prepared = await prepareRegularClassChange(tx, params);
     if (params.previewToken && params.previewToken !== prepared.previewToken)
       throw new Error("Schedule changed. Review the preview again.");
