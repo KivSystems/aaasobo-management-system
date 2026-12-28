@@ -35,7 +35,6 @@
   font-size: $font-sm;
   color: $text-medium;
 }
-.filters,
 .fields {
   display: flex;
   flex-wrap: wrap;
@@ -43,7 +42,6 @@
   align-items: end;
   margin-bottom: $space-4;
 }
-.filters label,
 .fields label {
   display: flex;
   flex-direction: column;
@@ -51,9 +49,7 @@
   font-size: $font-sm;
   font-weight: 600;
 }
-.filters select,
-.fields select,
-.fields input {
+.fields select {
   background: white;
   border: 1px solid $border-medium;
   border-radius: $radius-control;
@@ -128,7 +124,7 @@
 .table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 665px;
+  min-width: 570px;
   font-size: $font-sm;
   background: white;
 }
@@ -160,30 +156,6 @@
 .club {
   background: #eddfed;
   color: #783d7b;
-}
-.weekday {
-  display: block;
-  color: $text-medium;
-  margin: $space-1 0;
-}
-.dates {
-  color: $blue_primary;
-  font-size: $font-xs;
-}
-.dates summary {
-  cursor: pointer;
-  font-weight: bold;
-}
-.dateItem {
-  display: flex;
-  align-items: center;
-  gap: $space-2;
-}
-.dateItem span {
-  color: $text-dark;
-}
-.dateItem button {
-  font-size: $font-xs;
 }
 .error,
 .notice {

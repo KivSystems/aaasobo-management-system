@@ -1,3 +1,4 @@
+import { getProgramOccurrences } from "../services/programScheduleOccurrences";
 import { reserveMonthlyClasses } from "../services/monthlyClassSelectionService";
 import { classChangeActorFromUser } from "../services/classChangeHistoryService";
 import { Prisma, Status } from "@prisma/client";
@@ -742,13 +743,12 @@ export const createClassesForMonthController = async (
           tx,
         );
 
-        const programSlots = await tx.instructorProgramSlot.findMany({
-          where: {
-            instructorId: { in: instructorIds },
-            dateTime: { gte: firstDateOfMonth, lt: until },
-          },
-          select: { instructorId: true, dateTime: true },
-        });
+        const programSlots = await getProgramOccurrences(
+          tx,
+          firstDateOfMonth,
+          until,
+          instructorIds,
+        );
 
         // Get no classes
         const noClasses = await getSchedulesByEventNameAndDate(

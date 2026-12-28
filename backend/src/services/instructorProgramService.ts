@@ -1,15 +1,16 @@
-import { Prisma } from "@prisma/client";
 import { prisma } from "../../prisma/prismaClient";
 import type {
-  ProgramSchedule,
-  ProgramSlot,
   ProgramSlotChangeRequest,
   ProgramSlotsResponse,
 } from "../../../shared/schemas/programSlots";
-import { weeklySlotLockKey } from "./recurringClassConflictService";
-
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-const SLOT_MS = 25 * 60 * 1000;
+import {
+  firstWeeklyOccurrence,
+  getWeeklyParts,
+  lockWeeklySlots,
+  parseWeeklyTime,
+  timeKey,
+  weeklySlotLockKey,
+} from "./programScheduleOccurrences";
 
 export class ProgramSlotError extends Error {
   constructor(
@@ -22,206 +23,227 @@ export class ProgramSlotError extends Error {
 
 export async function getProgramSlots(): Promise<ProgramSlotsResponse> {
   const now = new Date();
-  const [instructors, slots] = await Promise.all([
+  const [instructors, schedules, legacySlotCount] = await Promise.all([
     prisma.instructor.findMany({
       where: { OR: [{ terminationAt: null }, { terminationAt: { gt: now } }] },
       select: { id: true, nickname: true, terminationAt: true },
       orderBy: [{ nickname: "asc" }, { id: "asc" }],
     }),
-    prisma.instructorProgramSlot.findMany({
-      where: { dateTime: { gt: now } },
+    prisma.instructorProgramSchedule.findMany({
+      where: { effectiveTo: null },
       include: { instructor: { select: { nickname: true } } },
-      orderBy: [{ dateTime: "asc" }, { instructorId: "asc" }],
+      orderBy: [
+        { weekday: "asc" },
+        { startTime: "asc" },
+        { instructorId: "asc" },
+      ],
     }),
+    prisma.instructorProgramSlot.count({ where: { dateTime: { gt: now } } }),
   ]);
   return {
     instructors: instructors.map((instructor) => ({
       ...instructor,
       terminationAt: instructor.terminationAt?.toISOString() ?? null,
     })),
-    slots: slots.map(({ instructor, dateTime, ...slot }) => ({
-      ...slot,
-      instructorName: instructor.nickname,
-      dateTime: dateTime.toISOString(),
-    })),
+    schedules: schedules.map(
+      ({ id, instructor, instructorId, program, weekday, startTime }) => ({
+        id,
+        instructorId,
+        instructorName: instructor.nickname,
+        program,
+        weekday,
+        startTime: timeKey(startTime),
+      }),
+    ),
+    legacySlotCount,
   };
 }
 
-type DatedSlot = Omit<ProgramSlot, "dateTime"> & { dateTime: Date };
-
-function getOccurrences(schedule: ProgramSchedule): DatedSlot[] {
-  const { instructorId, program, firstDate, lastDate, startTime } = schedule;
-  const first = Date.parse(`${firstDate}T${startTime}:00+09:00`);
-  const last = Date.parse(`${lastDate}T${startTime}:00+09:00`);
-  const slots: DatedSlot[] = [];
-  for (let date = first; date <= last; date += WEEK_MS) {
-    slots.push({ instructorId, program, dateTime: new Date(date) });
-  }
-  return slots;
-}
-
-const slotKey = ({ instructorId, dateTime }: DatedSlot) =>
-  `${instructorId}:${dateTime.toISOString()}`;
-const jstLabel = (dateTime: Date) =>
-  new Date(dateTime.getTime() + 9 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 16)
-    .replace("T", " ");
-
-async function lockKeys(tx: Prisma.TransactionClient, keys: string[]) {
-  const sorted = [...new Set(keys)].sort();
-  if (!sorted.length) return;
-  await tx.$executeRaw`
-    SELECT pg_advisory_xact_lock(hashtext(key))
-    FROM (SELECT key FROM unnest(ARRAY[${Prisma.join(sorted)}]::text[]) AS keys(key) ORDER BY key) AS ordered
-  `;
-}
-
-function overlaps(a: Date, b: Date) {
-  return Math.abs(a.getTime() - b.getTime()) < SLOT_MS;
-}
-
 export async function changeProgramSlots({
-  originals,
+  originalId,
   replacement,
 }: ProgramSlotChangeRequest) {
-  const oldSlots: DatedSlot[] = originals.map((slot) => ({
-    ...slot,
-    dateTime: new Date(slot.dateTime),
-  }));
-  const newSlots = replacement ? getOccurrences(replacement) : [];
-  const originalKeys = new Set(oldSlots.map(slotKey));
-  if (originalKeys.size !== oldSlots.length)
-    throw new ProgramSlotError("編集対象が重複しています。", 400);
+  return prisma.$transaction(async (tx) => {
+    // Discover the old weekly key, then re-read under the lock for stale edits.
+    const before =
+      originalId === undefined
+        ? null
+        : await tx.instructorProgramSchedule.findUnique({
+            where: { id: originalId },
+          });
+    if (originalId !== undefined && (!before || before.effectiveTo))
+      throw new ProgramSlotError("開催スケジュールが変更されています。");
+    await lockWeeklySlots(tx, [
+      ...(before
+        ? [
+            weeklySlotLockKey(
+              before.instructorId,
+              before.weekday,
+              timeKey(before.startTime),
+            ),
+          ]
+        : []),
+      ...(replacement
+        ? [
+            weeklySlotLockKey(
+              replacement.instructorId,
+              replacement.weekday,
+              replacement.startTime,
+            ),
+          ]
+        : []),
+    ]);
+    const oldSchedule =
+      originalId === undefined
+        ? null
+        : await tx.instructorProgramSchedule.findUnique({
+            where: { id: originalId },
+          });
+    if (originalId !== undefined && (!oldSchedule || oldSchedule.effectiveTo))
+      throw new ProgramSlotError("開催スケジュールが変更されています。");
 
-  return prisma.$transaction(
-    async (tx) => {
-      const allSlots = [...oldSlots, ...newSlots];
-      await lockKeys(
-        tx,
-        allSlots.map((slot) => {
-          const jst = new Date(slot.dateTime.getTime() + 9 * 60 * 60 * 1000);
-          return weeklySlotLockKey(
-            slot.instructorId,
-            jst.getUTCDay(),
-            jst.toISOString().slice(11, 16),
-          );
+    // A serializable regular-class edit can have taken its snapshot before it
+    // acquired the weekly lock. Advance the teacher row version (without
+    // changing its values), so that edit's row lock detects a stale snapshot.
+    const instructorIds = [
+      ...new Set([
+        ...(oldSchedule ? [oldSchedule.instructorId] : []),
+        ...(replacement ? [replacement.instructorId] : []),
+      ]),
+    ].sort((a, b) => a - b);
+    for (const instructorId of instructorIds) {
+      await tx.$executeRaw`UPDATE "Instructor" SET "updatedAt" = "updatedAt" WHERE id = ${instructorId}`;
+    }
+
+    const now = new Date();
+    // A not-yet-effective imported rule should keep its planned cutover when
+    // amended before it starts, rather than creating retrospective slots.
+    const effectiveFrom =
+      oldSchedule && oldSchedule.effectiveFrom > now
+        ? oldSchedule.effectiveFrom
+        : now;
+
+    if (replacement) {
+      const { instructorId, weekday, startTime, program } = replacement;
+      const first = firstWeeklyOccurrence(weekday, startTime, effectiveFrom);
+      const instructor = await tx.instructor.findUnique({
+        where: { id: instructorId },
+        select: { terminationAt: true },
+      });
+      if (
+        !instructor ||
+        (instructor.terminationAt && instructor.terminationAt <= first)
+      )
+        throw new ProgramSlotError(
+          "開催時点で在籍している講師を指定してください。",
+          400,
+        );
+      const until = instructor.terminationAt;
+      const isWeeklySlot = (dateTime: Date) => {
+        const parts = getWeeklyParts(dateTime);
+        return parts.weekday === weekday && parts.startTime === startTime;
+      };
+      const dateRange = { gte: first, ...(until ? { lt: until } : {}) };
+      const [programs, legacy, classes, recurring] = await Promise.all([
+        tx.instructorProgramSchedule.findMany({
+          where: {
+            instructorId,
+            weekday,
+            startTime: parseWeeklyTime(startTime),
+            ...(originalId ? { id: { not: originalId } } : {}),
+            OR: [{ effectiveTo: null }, { effectiveTo: { gt: first } }],
+          },
         }),
-      );
-      await lockKeys(
-        tx,
-        allSlots.map((slot) => `instructor:${slotKey(slot)}`),
-      );
+        tx.instructorProgramSlot.findMany({
+          where: { instructorId, dateTime: dateRange },
+        }),
+        tx.class.findMany({
+          where: {
+            instructorId,
+            dateTime: dateRange,
+            status: {
+              in: ["booked", "rebooked", "completed", "reservedMonthly"],
+            },
+          },
+          select: { dateTime: true },
+        }),
+        tx.recurringClass.findMany({
+          where: {
+            instructorId,
+            startAt: { not: null },
+            OR: [{ endAt: null }, { endAt: { gt: first } }],
+          },
+          select: { startAt: true, endAt: true },
+        }),
+      ]);
 
-      const now = new Date();
-      if (allSlots.some((slot) => slot.dateTime <= now))
-        throw new ProgramSlotError("過去の開催枠は変更できません。", 400);
-
-      if (oldSlots.length > 0) {
-        const current = await tx.instructorProgramSlot.findMany({
-          where: { OR: oldSlots },
-        });
-        if (current.length !== oldSlots.length)
-          throw new ProgramSlotError(
-            "開催枠が変更されています。最新の一覧を読み込んでください。",
+      if (
+        programs.some((existing) => {
+          const next = firstWeeklyOccurrence(
+            weekday,
+            startTime,
+            new Date(
+              Math.max(first.getTime(), existing.effectiveFrom.getTime()),
+            ),
           );
-      }
-
-      if (replacement && newSlots.length > 0) {
-        const instructorId = replacement.instructorId;
-        const first = newSlots[0].dateTime;
-        const last = newSlots[newSlots.length - 1].dateTime;
-        const range = {
-          gte: new Date(first.getTime() - SLOT_MS),
-          lte: new Date(last.getTime() + SLOT_MS),
-        };
-        const [instructor, programs, classes, recurringClasses, absences] =
-          await Promise.all([
-            tx.instructor.findUnique({
-              where: { id: instructorId },
-              select: { terminationAt: true },
-            }),
-            tx.instructorProgramSlot.findMany({
-              where: { instructorId, dateTime: range },
-            }),
-            tx.class.findMany({
-              where: {
-                instructorId,
-                dateTime: range,
-                status: {
-                  in: ["booked", "rebooked", "completed", "reservedMonthly"],
-                },
-              },
-              select: { dateTime: true },
-            }),
-            tx.recurringClass.findMany({
-              where: {
-                instructorId,
-                startAt: { not: null, lte: last },
-                OR: [{ endAt: null }, { endAt: { gt: first } }],
-              },
-              select: { startAt: true, endAt: true },
-            }),
-            tx.instructorAbsence.findMany({
-              where: { instructorId, absentAt: range },
-            }),
-          ]);
-        if (
-          !instructor ||
-          (instructor.terminationAt && instructor.terminationAt <= last)
+          return (
+            (!existing.effectiveTo || next < existing.effectiveTo) &&
+            (!until || next < until)
+          );
+        })
+      )
+        throw new ProgramSlotError(
+          "同じ曜日・時刻に別のALA・クラブ開催スケジュールがあります。",
+        );
+      if (
+        legacy.some(
+          (slot) => slot.program !== program && isWeeklySlot(slot.dateTime),
         )
-          throw new ProgramSlotError(
-            "開催期間中に在籍している講師を指定してください。",
-            400,
+      )
+        throw new ProgramSlotError(
+          "旧形式の開催枠と種類が重複します。旧インポートデータの確認が必要です。",
+        );
+      if (classes.some((item) => item.dateTime && isWeeklySlot(item.dateTime)))
+        throw new ProgramSlotError(
+          "同じ曜日・時刻に予約済みまたは仮予約中のクラスがあります。",
+        );
+      if (
+        recurring.some((item) => {
+          if (!item.startAt || !isWeeklySlot(item.startAt)) return false;
+          const next = firstWeeklyOccurrence(
+            weekday,
+            startTime,
+            new Date(Math.max(first.getTime(), item.startAt.getTime())),
           );
-        for (const slot of newSlots) {
-          const date = slot.dateTime;
-          const label = jstLabel(date);
-          if (
-            programs.some(
-              (p) =>
-                !originalKeys.has(slotKey(p)) && overlaps(p.dateTime, date),
-            )
-          )
-            throw new ProgramSlotError(
-              `${label} は別のALA・クラブ開催枠と重複します。`,
-            );
-          if (classes.some((c) => c.dateTime && overlaps(c.dateTime, date)))
-            throw new ProgramSlotError(
-              `${label} は予約済みクラスと重複します。`,
-            );
-          if (absences.some((a) => overlaps(a.absentAt, date)))
-            throw new ProgramSlotError(`${label} は講師の欠席枠と重複します。`);
-          if (
-            recurringClasses.some((c) => {
-              if (
-                !c.startAt ||
-                c.startAt > date ||
-                (c.endAt && c.endAt <= date)
-              )
-                return false;
-              const offset = (date.getTime() - c.startAt.getTime()) % WEEK_MS;
-              return offset < SLOT_MS || WEEK_MS - offset < SLOT_MS;
-            })
-          )
-            throw new ProgramSlotError(
-              `${label} はレギュラークラスと重複します。`,
-            );
-        }
-      }
-
-      const removed = oldSlots.length
-        ? (
-            await tx.instructorProgramSlot.deleteMany({
-              where: { OR: oldSlots },
-            })
-          ).count
-        : 0;
-      const created = newSlots.length
-        ? (await tx.instructorProgramSlot.createMany({ data: newSlots })).count
-        : 0;
-      return { removed, created };
-    },
-    { timeout: 30_000 },
-  );
+          return (!item.endAt || next < item.endAt) && (!until || next < until);
+        })
+      )
+        throw new ProgramSlotError(
+          "同じ曜日・時刻にレギュラークラスがあります。",
+        );
+      // Absences and business closures remain date-level calendar exceptions,
+      // not reasons to prevent registering an otherwise ongoing weekly rule.
+    }
+    if (oldSchedule) {
+      if (oldSchedule.effectiveFrom >= now)
+        await tx.instructorProgramSchedule.delete({
+          where: { id: oldSchedule.id },
+        });
+      else
+        await tx.instructorProgramSchedule.update({
+          where: { id: oldSchedule.id },
+          data: { effectiveTo: now },
+        });
+    }
+    if (replacement) {
+      await tx.instructorProgramSchedule.create({
+        data: {
+          ...replacement,
+          startTime: parseWeeklyTime(replacement.startTime),
+          effectiveFrom,
+        },
+      });
+    }
+    return { removed: oldSchedule ? 1 : 0, created: replacement ? 1 : 0 };
+  });
 }

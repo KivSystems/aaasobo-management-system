@@ -1172,9 +1172,8 @@ const getProgramSlotsConfig = {
   middleware: [verifyAuthentication(AUTH_ROLES.A)] as RequestHandler[],
   handler: getProgramSlotsController,
   openapi: {
-    summary: "List future ALA and Club program slots",
-    description:
-      "List upcoming imported and registered program slots and active instructors",
+    summary: "List weekly ALA and Club schedules",
+    description: "List active weekly program schedules and active instructors",
     responses: {
       200: { description: "Program slots", schema: ProgramSlotsResponse },
     },
@@ -1187,9 +1186,9 @@ const changeProgramSlotsConfig = {
   bodySchema: ProgramSlotChangeRequest,
   handler: changeProgramSlotsController,
   openapi: {
-    summary: "Atomically create, replace or remove future program slots",
+    summary: "Atomically create, replace or end a weekly program schedule",
     description:
-      "Make single or weekly batch changes without replacing other bookings",
+      "Preserve schedule history without replacing existing bookings",
     responses: {
       200: {
         description: "Changed program slots",

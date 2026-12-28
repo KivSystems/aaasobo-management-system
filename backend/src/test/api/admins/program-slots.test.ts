@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { server } from "../../../server";
 import { prisma } from "../../setup";
@@ -13,321 +13,433 @@ import {
   createPlan,
   createSubscription,
   createChild,
+  createEvent,
+  createSchedule,
   generateAuthCookie,
 } from "../../testUtils";
+import { getProgramOccurrences } from "../../../services/programScheduleOccurrences";
+import {
+  getAllAvailableSlots,
+  getAvailableSlotsByType,
+  getInstructorAvailableSlots,
+  getInstructorCalendarSlots,
+} from "../../../services/instructorScheduleService";
+import { NO_CLASS_EVENT_NAME } from "../../../utils/commonUtils";
 import type { ProgramSchedule } from "../../../../../shared/schemas/programSlots";
 
 const endpoint = "/admins/program-slots";
-const DAY_MS = 24 * 60 * 60 * 1000;
-const futureDate = (days: number) =>
-  new Date(Date.now() + days * DAY_MS + 9 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 10);
+const monday = "2027-05-03";
 const at = (day: string, time = "17:00") => new Date(`${day}T${time}:00+09:00`);
+const rule = (instructorId: number): ProgramSchedule => ({
+  instructorId,
+  program: "ALA",
+  weekday: 1,
+  startTime: "17:00",
+});
 
-function schedule(instructorId: number): ProgramSchedule {
-  return {
-    instructorId,
-    program: "ALA",
-    firstDate: futureDate(7),
-    lastDate: futureDate(21),
-    startTime: "17:00",
-  };
+async function availableInstructor() {
+  const instructor = await createInstructor();
+  const schedule = await createInstructorSchedule(instructor.id, {
+    effectiveFrom: new Date("2026-01-01"),
+    effectiveTo: null,
+    timezone: "Asia/Tokyo",
+  });
+  for (const time of ["17:00", "17:30"])
+    await createInstructorSlot(
+      schedule.id,
+      1,
+      new Date(`1970-01-01T${time}:00Z`),
+    );
+  return instructor;
 }
 
-async function getSlots(cookie: string) {
-  const response = await request(server)
-    .get(endpoint)
-    .set("Cookie", cookie)
-    .expect(200);
-  return response.body.slots;
+async function rebookingRequest(
+  cookie: string,
+  instructorId: number,
+  date: Date,
+) {
+  const customer = await createCustomer();
+  const child = await createChild(customer.id);
+  const old = await createClass(customer.id, undefined, undefined, {
+    isFreeTrial: true,
+    rebookableUntil: new Date("2027-12-31"),
+  });
+  return () =>
+    request(server)
+      .post(`/classes/${old.id}/rebook`)
+      .set("Cookie", cookie)
+      .send({
+        customerId: customer.id,
+        childrenIds: [child.id],
+        instructorId,
+        dateTime: date.toISOString(),
+      });
 }
 
-describe("admin program slot management", () => {
-  it("registers weekly slots, lists imported slots, edits a series and deletes a single occurrence", async () => {
-    const cookie = await createAdminAuthCookie();
+describe("weekly admin program schedule management", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-01T00:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("stores one weekly rule, preserves history across edits and ends future recurrence", async () => {
+    let cookie = await createAdminAuthCookie();
     const instructor = await createInstructor();
-    const other = await createInstructor();
-    const replacement = schedule(instructor.id);
-    const importedSlot = await prisma.instructorProgramSlot.create({
-      data: {
-        instructorId: instructor.id,
-        program: "CLUB",
-        dateTime: at(futureDate(9), "18:30"),
-      },
-    });
+    await request(server)
+      .post(endpoint)
+      .set("Cookie", cookie)
+      .send({ replacement: rule(instructor.id) })
+      .expect(200, { removed: 0, created: 1 });
+    const result = await request(server)
+      .get(endpoint)
+      .set("Cookie", cookie)
+      .expect(200);
+    expect(result.body.schedules).toHaveLength(1);
+    const originalId = result.body.schedules[0].id;
+    expect(await prisma.instructorProgramSchedule.count()).toBe(1);
+    expect(await prisma.instructorProgramSlot.count()).toBe(0);
+    expect(
+      (
+        await getProgramOccurrences(
+          prisma,
+          at("2028-01-01", "00:00"),
+          at("2028-02-01", "00:00"),
+          [instructor.id],
+        )
+      ).map((slot) => slot.dateTime.toISOString()),
+    ).toEqual(
+      [
+        "2028-01-03",
+        "2028-01-10",
+        "2028-01-17",
+        "2028-01-24",
+        "2028-01-31",
+      ].map((day) => at(day).toISOString()),
+    );
 
+    vi.setSystemTime(new Date("2027-01-06T00:00:00Z"));
+    cookie = await createAdminAuthCookie();
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
       .send({
-        replacement,
-      })
-      .expect(200, { removed: 0, created: 3 });
-    const rows = await getSlots(cookie);
-    expect(rows).toHaveLength(4);
-    expect(rows).toContainEqual(
-      expect.objectContaining({
-        instructorId: instructor.id,
-        program: "CLUB",
-        dateTime: importedSlot.dateTime.toISOString(),
-      }),
-    );
-    const originals = rows.filter(
-      (row: { program: string }) => row.program === "ALA",
-    );
-    expect(originals.map((s: { dateTime: string }) => s.dateTime)).toEqual(
-      [futureDate(7), futureDate(14), futureDate(21)].map((date) =>
-        at(date).toISOString(),
-      ),
-    );
-    await request(server)
-      .post(endpoint)
-      .set("Cookie", cookie)
-      .send({
-        originals,
+        originalId,
         replacement: {
-          ...replacement,
-          instructorId: other.id,
+          ...rule(instructor.id),
           program: "CLUB",
-          startTime: "19:00",
-        },
-      })
-      .expect(200, { removed: 3, created: 3 });
-    const after = await getSlots(cookie);
-    expect(
-      after.filter(
-        (s: { instructorId: number }) => s.instructorId === other.id,
-      ),
-    ).toHaveLength(3);
-    await request(server)
-      .post(endpoint)
-      .set("Cookie", cookie)
-      .send({
-        originals: [
-          after.find(
-            (s: { instructorId: number }) => s.instructorId === other.id,
-          ),
-        ],
-      })
-      .expect(200, { removed: 1, created: 0 });
-    expect(await getSlots(cookie)).toHaveLength(3);
-    expect(
-      await prisma.instructorProgramSlot.findUnique({
-        where: {
-          instructorId_dateTime: {
-            instructorId: instructor.id,
-            dateTime: importedSlot.dateTime,
-          },
-        },
-      }),
-    ).not.toBeNull();
-    // Imported and manually registered slots are intentionally indistinguishable.
-    await request(server)
-      .post(endpoint)
-      .set("Cookie", cookie)
-      .send({
-        originals: [
-          { ...importedSlot, dateTime: importedSlot.dateTime.toISOString() },
-        ],
-        replacement: {
-          instructorId: instructor.id,
-          program: "ALA",
-          firstDate: futureDate(9),
-          lastDate: futureDate(9),
-          startTime: "18:30",
+          startTime: "17:30",
         },
       })
       .expect(200, { removed: 1, created: 1 });
+    const active = await prisma.instructorProgramSchedule.findFirstOrThrow({
+      where: { effectiveTo: null },
+    });
+    expect(await prisma.instructorProgramSchedule.count()).toBe(2);
     expect(
-      await prisma.instructorProgramSlot.findUnique({
-        where: {
-          instructorId_dateTime: {
-            instructorId: instructor.id,
-            dateTime: importedSlot.dateTime,
-          },
-        },
+      (
+        await getProgramOccurrences(
+          prisma,
+          at("2027-01-01", "00:00"),
+          at("2027-01-12", "00:00"),
+          [instructor.id],
+        )
+      ).map(({ dateTime, program }) => [dateTime.toISOString(), program]),
+    ).toEqual([
+      [at("2027-01-04").toISOString(), "ALA"],
+      [at("2027-01-11", "17:30").toISOString(), "CLUB"],
+    ]);
+    vi.setSystemTime(new Date("2027-01-13T00:00:00Z"));
+    cookie = await createAdminAuthCookie();
+    await request(server)
+      .post(endpoint)
+      .set("Cookie", cookie)
+      .send({ originalId: active.id })
+      .expect(200, { removed: 1, created: 0 });
+    expect(await prisma.instructorProgramSchedule.count()).toBe(2);
+    expect(
+      await prisma.instructorProgramSchedule.count({
+        where: { effectiveTo: null },
       }),
-    ).toMatchObject({ program: "ALA" });
+    ).toBe(0);
+    expect(
+      await getProgramOccurrences(
+        prisma,
+        at(monday, "00:00"),
+        at("2027-05-04", "00:00"),
+        [instructor.id],
+      ),
+    ).toEqual([]);
+    expect(
+      await getProgramOccurrences(
+        prisma,
+        at("2027-01-04", "00:00"),
+        at("2027-01-05", "00:00"),
+        [instructor.id],
+      ),
+    ).toHaveLength(1);
+    await request(server)
+      .post(endpoint)
+      .set("Cookie", cookie)
+      .send({ originalId: active.id })
+      .expect(409);
   });
 
-  it("atomically rejects a conflicting occurrence without erasing existing slots", async () => {
+  it.each(["booked", "rebooked", "reservedMonthly", "completed"] as const)(
+    "rejects a future %s class on the same weekly slot, even months ahead",
+    async (status) => {
+      const cookie = await createAdminAuthCookie();
+      const instructor = await createInstructor();
+      const customer = await createCustomer();
+      await createClass(customer.id, instructor.id, at(monday), { status });
+      await request(server)
+        .post(endpoint)
+        .set("Cookie", cookie)
+        .send({ replacement: rule(instructor.id) })
+        .expect(409);
+      expect(await prisma.instructorProgramSchedule.count()).toBe(0);
+      expect(await prisma.class.count()).toBe(1);
+    },
+  );
+
+  it("rejects future recurring classes not yet materialized, ignores elapsed classes", async () => {
     const cookie = await createAdminAuthCookie();
     const instructor = await createInstructor();
     const customer = await createCustomer();
-    const original = await prisma.instructorProgramSlot.create({
+    await createClass(customer.id, instructor.id, at("2026-12-28"), {
+      status: "completed",
+    });
+    const future = await prisma.recurringClass.create({
+      data: { instructorId: instructor.id, startAt: at(monday) },
+    });
+    await request(server)
+      .post(endpoint)
+      .set("Cookie", cookie)
+      .send({ replacement: rule(instructor.id) })
+      .expect(409);
+    await prisma.recurringClass.delete({ where: { id: future.id } });
+    await prisma.recurringClass.create({
       data: {
         instructorId: instructor.id,
-        program: "ALA",
-        dateTime: at(futureDate(7), "18:00"),
+        startAt: at("2026-01-05"),
+        endAt: at("2026-12-31"),
       },
     });
-    await createClass(customer.id, instructor.id, at(futureDate(14)), {
-      status: "reservedMonthly",
-    });
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
-      .send({
-        originals: [{ ...original, dateTime: original.dateTime.toISOString() }],
-        replacement: schedule(instructor.id),
-      })
+      .send({ replacement: rule(instructor.id) })
+      .expect(200);
+    await request(server)
+      .post(endpoint)
+      .set("Cookie", cookie)
+      .send({ replacement: { ...rule(instructor.id), program: "CLUB" } })
       .expect(409);
-    expect(await prisma.instructorProgramSlot.findMany()).toEqual([original]);
+    expect(
+      await prisma.instructorProgramSchedule.count({
+        where: { effectiveTo: null },
+      }),
+    ).toBe(1);
   });
 
-  it("rejects absence, overlapping program, and a future regular class not yet generated", async () => {
+  it("prevents ordinary recurring enrollment and one-off makeup, and hides far-future availability", async () => {
     const cookie = await createAdminAuthCookie();
-    const instructor = await createInstructor();
-    const replacement = schedule(instructor.id);
-    const date = at(futureDate(14));
-    await createInstructorAbsence(instructor.id, date);
-    await request(server)
-      .post(endpoint)
-      .set("Cookie", cookie)
-      .send({ replacement })
-      .expect(409);
-    await prisma.instructorAbsence.deleteMany();
-    await prisma.instructorProgramSlot.create({
-      data: { instructorId: instructor.id, program: "CLUB", dateTime: date },
-    });
-    await request(server)
-      .post(endpoint)
-      .set("Cookie", cookie)
-      .send({ replacement })
-      .expect(409);
-    await prisma.instructorProgramSlot.deleteMany();
-    await prisma.recurringClass.create({
-      data: { instructorId: instructor.id, startAt: date },
-    });
-    const response = await request(server)
-      .post(endpoint)
-      .set("Cookie", cookie)
-      .send({ replacement })
-      .expect(409);
-    expect(response.body.message).toContain("レギュラークラス");
-    expect(await prisma.instructorProgramSlot.count()).toBe(0);
-  });
-
-  it("blocks recurring registration starting before a later program beyond the normal generated horizon", async () => {
-    const cookie = await createAdminAuthCookie();
-    const instructor = await createInstructor();
+    const instructor = await availableInstructor();
     const customer = await createCustomer();
+    const child = await createChild(customer.id);
     const plan = await createPlan();
-    const subscription = await createSubscription(plan.id, customer.id, {
-      startAt: new Date("2025-01-01"),
+    const sub = await createSubscription(plan.id, customer.id, {
+      startAt: new Date("2026-01-01"),
       endAt: null,
     });
-    const child = await createChild(customer.id);
-    const firstDate = futureDate(7);
-    const future = at(futureDate(7 + 7 * 25));
-    const first = at(firstDate);
-    const weeklySchedule = await createInstructorSchedule(instructor.id, {
-      effectiveFrom: new Date("2025-01-01"),
-      effectiveTo: null,
-      timezone: "Asia/Tokyo",
-    });
-    const weekday = new Date(firstDate).getUTCDay();
-    await createInstructorSlot(
-      weeklySchedule.id,
-      weekday,
-      new Date("1970-01-01T17:00:00Z"),
-    );
-    await prisma.instructorProgramSlot.create({
-      data: { instructorId: instructor.id, dateTime: future, program: "CLUB" },
-    });
+    await request(server)
+      .post(endpoint)
+      .set("Cookie", cookie)
+      .send({ replacement: rule(instructor.id) })
+      .expect(200);
+    const startDate = monday;
+    const endDate = "2027-05-04";
+    expect(
+      (
+        await getInstructorAvailableSlots(
+          instructor.id,
+          startDate,
+          endDate,
+          "Asia/Tokyo",
+          true,
+        )
+      ).map((slot) => slot.dateTime),
+    ).toEqual([at(monday, "17:30").toISOString()]);
+    expect(
+      (await getAllAvailableSlots(startDate, endDate, "Asia/Tokyo")).find(
+        (slot) => slot.dateTime === at(monday).toISOString(),
+      ),
+    ).toBeUndefined();
+    expect(
+      (
+        await getAvailableSlotsByType(startDate, endDate, "Asia/Tokyo", [
+          instructor.englishBackground,
+        ])
+      ).find((slot) => slot.dateTime === at(monday).toISOString()),
+    ).toBeUndefined();
     await request(server)
       .post("/recurring-classes")
       .set("Cookie", cookie)
       .send({
         instructorId: instructor.id,
-        weekday,
+        weekday: 1,
         startTime: "17:00",
         customerId: customer.id,
         childrenIds: [child.id],
-        subscriptionId: subscription.id,
-        startDate: firstDate,
+        subscriptionId: sub.id,
+        startDate,
         timezone: "Asia/Tokyo",
       })
       .expect(400);
+    const book = await rebookingRequest(cookie, instructor.id, at(monday));
+    expect([400, 409]).toContain((await book()).status);
     expect(await prisma.recurringClass.count()).toBe(0);
-    expect(await prisma.instructorProgramSlot.findMany()).toHaveLength(1);
-    expect(first.getTime()).toBeLessThan(future.getTime());
+    expect(
+      await prisma.class.count({ where: { instructorId: instructor.id } }),
+    ).toBe(0);
   });
 
-  it("rejects malformed date ranges, past slots and stale originals", async () => {
+  it("serializes a concurrent makeup booking and weekly program registration", async () => {
+    const cookie = await createAdminAuthCookie();
+    const instructor = await availableInstructor();
+    const book = await rebookingRequest(cookie, instructor.id, at(monday));
+    const [registration, booking] = await Promise.all([
+      request(server)
+        .post(endpoint)
+        .set("Cookie", cookie)
+        .send({ replacement: rule(instructor.id) }),
+      book(),
+    ]);
+    const count = await prisma.instructorProgramSchedule.count({
+      where: { instructorId: instructor.id, effectiveTo: null },
+    });
+    const classes = await prisma.class.count({
+      where: {
+        instructorId: instructor.id,
+        status: { in: ["booked", "rebooked"] },
+      },
+    });
+    expect(count + classes).toBe(1);
+    if (count) {
+      expect(registration.status).toBe(200);
+      expect([400, 409]).toContain(booking.status);
+    } else {
+      expect(booking.status).toBe(201);
+      expect(registration.status).toBe(409);
+    }
+  });
+
+  it("shows weekly programs, suppresses closure/absence occurrences and keeps other weeks", async () => {
+    const cookie = await createAdminAuthCookie();
+    const instructor = await availableInstructor();
+    await request(server)
+      .post(endpoint)
+      .set("Cookie", cookie)
+      .send({ replacement: rule(instructor.id) })
+      .expect(200);
+    await createInstructorAbsence(instructor.id, at("2027-05-10"));
+    const event = await createEvent({
+      name: NO_CLASS_EVENT_NAME,
+      color: "#F00FFF",
+    });
+    await createSchedule(event.id, new Date("2027-05-17"));
+    const slots = await getInstructorCalendarSlots(
+      instructor.id,
+      "2027-05-01",
+      "2027-05-25",
+      "Asia/Tokyo",
+    );
+    expect(
+      slots
+        .filter((slot) => slot.slotType === "program")
+        .map((slot) => slot.start),
+    ).toEqual([at("2027-05-03").toISOString(), at("2027-05-24").toISOString()]);
+    expect(
+      slots
+        .filter((slot) => slot.slotType === "absence")
+        .map((slot) => slot.start),
+    ).toEqual([at("2027-05-10").toISOString()]);
+    expect(
+      slots
+        .filter((slot) => slot.slotType === "open")
+        .some((slot) => slot.start === at("2027-05-17").toISOString()),
+    ).toBe(false);
+    expect(await prisma.instructorProgramSchedule.count()).toBe(1);
+  });
+
+  it("retains legacy dated blocks without inferring a weekly schedule", async () => {
+    const cookie = await createAdminAuthCookie();
+    const instructor = await availableInstructor();
+    await prisma.instructorProgramSlot.create({
+      data: {
+        instructorId: instructor.id,
+        dateTime: at(monday),
+        program: "CLUB",
+      },
+    });
+    const response = await request(server)
+      .get(endpoint)
+      .set("Cookie", cookie)
+      .expect(200);
+    expect(response.body.schedules).toEqual([]);
+    expect(response.body.legacySlotCount).toBe(1);
+    expect(
+      await getProgramOccurrences(
+        prisma,
+        at("2027-05-01", "00:00"),
+        at("2027-05-25", "00:00"),
+        [instructor.id],
+      ),
+    ).toHaveLength(1);
+    await request(server)
+      .post(endpoint)
+      .set("Cookie", cookie)
+      .send({ replacement: { ...rule(instructor.id), program: "CLUB" } })
+      .expect(200);
+    expect(
+      await getProgramOccurrences(
+        prisma,
+        at("2027-05-01", "00:00"),
+        at("2027-05-25", "00:00"),
+        [instructor.id],
+      ),
+    ).toHaveLength(4);
+  });
+
+  it("validates weekly inputs, stale IDs and admin access", async () => {
     const cookie = await createAdminAuthCookie();
     const instructor = await createInstructor();
-    const replacement = schedule(instructor.id);
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
-      .send({
-        replacement: { ...replacement, lastDate: futureDate(8) },
-      })
+      .send({ replacement: { ...rule(instructor.id), weekday: 7 } })
       .expect(400);
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
-      .send({
-        replacement: {
-          ...replacement,
-          firstDate: futureDate(-8),
-          lastDate: futureDate(-8),
-        },
-      })
+      .send({ replacement: { ...rule(instructor.id), startTime: "17:15" } })
       .expect(400);
     await request(server)
       .post(endpoint)
       .set("Cookie", cookie)
-      .send({
-        originals: [
-          {
-            instructorId: instructor.id,
-            dateTime: at(futureDate(7)).toISOString(),
-            program: "ALA",
-          },
-        ],
-      })
+      .send({ originalId: 999 })
       .expect(409);
-  });
-
-  it("only allows authenticated admins to view and change", async () => {
-    const instructor = await createInstructor();
-    const cookie = await generateAuthCookie(instructor.id, "instructor");
+    const unauthorized = await generateAuthCookie(instructor.id, "instructor");
     expect(
-      (await request(server).get(endpoint).set("Cookie", cookie)).status,
+      (await request(server).get(endpoint).set("Cookie", unauthorized)).status,
     ).toBeGreaterThanOrEqual(400);
     expect(
       (
         await request(server)
           .post(endpoint)
-          .set("Cookie", cookie)
-          .send({ replacement: schedule(instructor.id) })
+          .set("Cookie", unauthorized)
+          .send({ replacement: rule(instructor.id) })
       ).status,
     ).toBeGreaterThanOrEqual(400);
-    expect(await prisma.instructorProgramSlot.count()).toBe(0);
-  });
-
-  it("serializes concurrent attempts to book the same program slot", async () => {
-    const cookie = await createAdminAuthCookie();
-    const instructor = await createInstructor();
-    const replacement = schedule(instructor.id);
-    const statuses = (
-      await Promise.all([
-        request(server)
-          .post(endpoint)
-          .set("Cookie", cookie)
-          .send({ replacement }),
-        request(server)
-          .post(endpoint)
-          .set("Cookie", cookie)
-          .send({ replacement: { ...replacement, program: "CLUB" } }),
-      ])
-    )
-      .map((response) => response.status)
-      .sort();
-    expect(statuses).toEqual([200, 409]);
-    expect(await prisma.instructorProgramSlot.count()).toBe(3);
   });
 });

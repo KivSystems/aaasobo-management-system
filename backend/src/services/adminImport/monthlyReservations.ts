@@ -43,6 +43,12 @@ type Input = {
     start_time: string;
   }[];
   instructorAbsences: { instructor_ref: string; absent_at: string }[];
+  instructorProgramSchedules?: {
+    instructor_ref: string;
+    weekday: string;
+    start_time: string;
+    effective_from: string;
+  }[];
   events: { event_ref: string; name: string }[];
   schedules: { date: string; event_ref: string }[];
   classes: ClassRow[];
@@ -116,6 +122,10 @@ export function appendMonthlyReservations(input: Input, now: Date) {
       blocked.add(slotKey(row.instructor_ref, Date.parse(row.date_time)));
     }
   }
+  const programsByInstructor = groupBy(
+    input.instructorProgramSchedules ?? [],
+    (rule) => rule.instructor_ref,
+  );
   const schedulesByInstructor = groupBy(
     input.instructorSchedules.filter((s) => s.timezone === "Asia/Tokyo"),
     (s) => s.instructor_ref,
@@ -144,6 +154,15 @@ export function appendMonthlyReservations(input: Input, now: Date) {
       const local = new Date(time + 9 * 60 * 60 * 1000);
       const key = slotKey(recurring.instructor_ref, time);
       if (closedDates.has(dateKey) || blocked.has(key)) continue;
+      if (
+        (programsByInstructor.get(recurring.instructor_ref) ?? []).some(
+          (rule) =>
+            rule.effective_from <= dateKey &&
+            Number(rule.weekday) === local.getUTCDay() &&
+            rule.start_time === local.toISOString().slice(11, 16),
+        )
+      )
+        continue;
       const active = (
         schedulesByInstructor.get(recurring.instructor_ref) ?? []
       ).filter(

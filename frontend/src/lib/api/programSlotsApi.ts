@@ -39,7 +39,7 @@ export async function changeProgramSlots(
   if (!response.ok)
     throw new Error(
       response.status === 400 && result.details
-        ? "日付・時刻・開催回数を確認してください。"
+        ? "曜日・時刻を確認してください。"
         : result.message || "開催枠を変更できませんでした。",
     );
   return result;

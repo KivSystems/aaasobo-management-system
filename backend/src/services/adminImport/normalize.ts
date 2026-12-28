@@ -14,6 +14,7 @@ export type NormalizedFileName =
   | "instructor_fees.csv"
   | "instructor_schedules.csv"
   | "instructor_absences.csv"
+  | "instructor_program_schedules.csv"
   | "events.csv"
   | "schedules.csv"
   | "system_status.csv"
@@ -254,6 +255,13 @@ export const NORMALIZED_HEADERS = {
     "start_time",
   ],
   "instructor_absences.csv": ["instructor_ref", "absent_at"],
+  "instructor_program_schedules.csv": [
+    "instructor_ref",
+    "program",
+    "weekday",
+    "start_time",
+    "effective_from",
+  ],
   "events.csv": ["event_ref", "name", "color"],
   "schedules.csv": ["schedule_ref", "date", "event_ref"],
   "system_status.csv": ["status"],
@@ -281,9 +289,13 @@ export const NORMALIZED_HEADERS = {
   "class_attendance.csv": ["class_ref", "child_ref"],
 } as const satisfies Record<NormalizedFileName, readonly string[]>;
 
-export const MANDATORY_NORMALIZED_FILES = Object.keys(
+export const NORMALIZED_FILES = Object.keys(
   NORMALIZED_HEADERS,
 ) as NormalizedFileName[];
+// Earlier packages without any program rows remain valid; new packages always emit this file.
+export const MANDATORY_NORMALIZED_FILES = NORMALIZED_FILES.filter(
+  (file) => file !== "instructor_program_schedules.csv",
+);
 
 const DEFAULT_BUSINESS_EVENTS = [
   {
@@ -1075,6 +1087,10 @@ export function normalizeRawScheduleCsvToPackage(
       "instructor_absences.csv",
       [],
     ),
+    "instructor_program_schedules.csv": rowsToCsvWithHeaders(
+      "instructor_program_schedules.csv",
+      [],
+    ),
     "events.csv": rowsToCsvWithHeaders("events.csv", DEFAULT_BUSINESS_EVENTS),
     "schedules.csv": rowsToCsvWithHeaders("schedules.csv", []),
     "system_status.csv": rowsToCsvWithHeaders("system_status.csv", [
@@ -1104,6 +1120,7 @@ export function normalizeRawScheduleCsvToPackage(
     "instructor_fees.csv": mapped.instructorFees.length,
     "instructor_schedules.csv": mapped.instructorSchedules.length,
     "instructor_absences.csv": 0,
+    "instructor_program_schedules.csv": 0,
     "events.csv": DEFAULT_BUSINESS_EVENTS.length,
     "schedules.csv": 0,
     "system_status.csv": 1,

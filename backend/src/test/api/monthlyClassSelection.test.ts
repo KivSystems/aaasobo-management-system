@@ -132,6 +132,28 @@ describe("twice-monthly regular class bookings", () => {
     ).toBe(3);
   });
 
+  it("excludes a weekly program rule from all later monthly reservations", async () => {
+    const monthly = await setupMonthlyClass();
+    // Simulate a pre-existing inconsistent recurring rule; reservation generation still must not double-book.
+    await prisma.instructorProgramSchedule.create({
+      data: {
+        instructorId: monthly.instructor.id,
+        program: "ALA",
+        weekday: 1,
+        startTime: new Date("1970-01-01T17:00:00Z"),
+        effectiveFrom: new Date(dates[1]),
+      },
+    });
+    expect((await monthly.createMonth()).status).toBe(201);
+    expect(
+      (await monthly.getStoredClasses()).map((row) =>
+        row.dateTime?.toISOString(),
+      ),
+    ).toEqual([dates[0]]);
+    expect((await monthly.confirm([dates[0], dates[3]])).status).toBe(409);
+    expect((await monthly.confirm([dates[0]])).status).toBe(204);
+  });
+
   it("holds unconfirmed dates, confirms only selected classes and releases the rest", async () => {
     const monthly = await setupMonthlyClass();
     expect((await monthly.createMonth()).status).toBe(201);
