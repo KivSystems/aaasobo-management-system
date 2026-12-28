@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   bookWithMakeupCredit,
   getRebookableClasses,
+  getRebookableClassCount,
 } from "../../services/classesService";
 import {
   adjustMakeupCredits,
@@ -141,6 +142,7 @@ describe("makeup credit ledger", () => {
 
   it("uses one credit across concurrent requests and replays the successful booking once", async () => {
     const { booking, secondInstructor, grant } = await bookingFixture();
+    expect(await getRebookableClassCount(booking.customerId)).toBe(1);
     expect(await getRebookableClasses(booking.customerId)).toMatchObject([
       { id: grant.id, makeupCreditCount: 1 },
     ]);
@@ -170,6 +172,7 @@ describe("makeup credit ledger", () => {
       }),
     ).toBe(1);
     expect(await getRebookableClasses(booking.customerId)).toEqual([]);
+    expect(await getRebookableClassCount(booking.customerId)).toBe(0);
   });
 
   it("keeps the balance if the booking cannot acquire an available slot or exceeds expiry", async () => {

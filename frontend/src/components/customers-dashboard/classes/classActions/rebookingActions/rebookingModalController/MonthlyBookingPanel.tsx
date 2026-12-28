@@ -12,10 +12,12 @@ export default function MonthlyBookingPanel({
   options,
   customerId,
   canConfirm,
+  onRefresh,
 }: {
   options: MonthlyClassSelectionOption[];
   customerId: number;
   canConfirm: boolean;
+  onRefresh: () => void;
 }) {
   const { language } = useLanguage();
   const router = useRouter();
@@ -70,6 +72,7 @@ export default function MonthlyBookingPanel({
         setDates([]);
         setSelectedKey(key(option));
         router.refresh();
+        onRefresh();
       }
     } catch {
       setNotice("error");

@@ -475,6 +475,99 @@ test.describe("critical class/date workflows", () => {
     await context.close();
   });
 
+  test("pilot monthly dates and imported makeup credits survive booking and reload", async ({
+    browser,
+  }, testInfo) => {
+    const adminContext = await browser.newContext({
+      storageState: ADMIN_STATE,
+      locale: "ja-JP",
+      timezoneId: "Asia/Tokyo",
+    });
+    const adminPage = await adminContext.newPage();
+    monitor(adminPage, testInfo);
+    await adminPage.goto("/admins/customer-list/91");
+    await adminPage.getByRole("button", { name: /クラスを予約/ }).click();
+    await adminPage.getByRole("button", { name: "月2回の受講日" }).click();
+    const panel = adminPage.getByRole("region", { name: "月2回クラス" });
+    await expect(panel.getByRole("checkbox").nth(1)).toBeVisible();
+    await panel.getByRole("checkbox").nth(0).check();
+    await panel.getByRole("checkbox").nth(1).check();
+    await panel.getByRole("button", { name: "受講日を確定" }).click();
+    await expect(
+      panel.getByRole("heading", { name: "確定した受講日" }),
+    ).toBeVisible();
+    stopMonitoring(adminPage);
+    await adminContext.close();
+
+    const customerContext = await browser.newContext({
+      timezoneId: "Asia/Tokyo",
+      locale: "en-US",
+    });
+    const page = await customerContext.newPage();
+    monitor(page, testInfo);
+    await login(page, "customer", 91);
+    const welcome = page.getByRole("button", { name: "Get Started" });
+    await page.addLocatorHandler(welcome, async () => {
+      await welcome.click();
+      await expect(welcome).toBeHidden();
+    });
+    await page.goto("/customers/classes");
+    const book = page.getByRole("button", { name: /^Book Class \(2\)$/ });
+    await expect(book).toBeVisible();
+    const modalRequest = page.waitForRequest(
+      (request) =>
+        request.headers()["backend-endpoint"] ===
+        "/customers/91/rebookable-classes",
+    );
+    await book.click();
+    await modalRequest;
+
+    await page.getByRole("button", { name: "Twice-monthly dates" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Confirmed dates" }),
+    ).toBeVisible();
+    const confirmed = page
+      .getByRole("region", { name: "Twice-monthly classes" })
+      .locator("li");
+    await expect(confirmed).toHaveCount(2);
+    await page.getByRole("button", { name: "Makeup booking" }).click();
+    await expect(
+      page.getByText("Imported", { exact: false }).first(),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Rebook", exact: true })
+      .first()
+      .click();
+    const booking = page.getByRole("dialog").last();
+    await booking.getByRole("heading", { name: "Select by Date" }).click();
+    await booking.getByRole("button", { name: "Next week" }).click();
+    const slot = booking
+      .getByRole("button", { name: /^\d{1,2}:\d{2}/ })
+      .first();
+    await expect(slot).toBeVisible();
+    await slot.click();
+    await booking
+      .locator('[class*="instructorItem--clickable"]')
+      .first()
+      .click();
+    await booking.getByRole("button", { name: "Confirm Booking" }).click();
+    // A conflict warning, if any, is a normal booking confirmation, not a retry.
+    const okay = page.getByRole("button", { name: "OK", exact: true });
+    if (await okay.isVisible()) await okay.click();
+    await expect(
+      page.getByText("Booking completed successfully."),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^Book Class \(1\)$/ }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: /^Book Class \(1\)$/ }),
+    ).toBeVisible();
+    stopMonitoring(page);
+    await customerContext.close();
+  });
+
   test("5. availability and historical completion state remain role consistent", async ({
     browser,
   }, testInfo) => {

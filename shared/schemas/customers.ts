@@ -110,6 +110,13 @@ export const NewSubscriptionResponse = z.object({
   }),
 });
 
+export const BookingSummaryResponse = z.object({
+  rebookableCount: z.number().int().nonnegative(),
+  hasMonthlySelection: z.boolean(),
+  hasChildProfile: z.boolean(),
+});
+export type BookingSummaryResponse = z.infer<typeof BookingSummaryResponse>;
+
 export const RebookableClassesResponse = z
   .array(
     z.object({
