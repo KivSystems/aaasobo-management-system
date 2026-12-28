@@ -1,7 +1,4 @@
-import {
-  getMonthlySelectionMonths,
-  reserveMonthlyClasses,
-} from "../monthlyClassSelectionService";
+import { isTwiceMonthlyPlan } from "./monthlyReservations";
 import { InstructorBirthday } from "../../../../shared/schemas/instructors";
 import JSZip from "jszip";
 import { InstructorProgram, Prisma, Status } from "@prisma/client";
@@ -189,6 +186,7 @@ const DATETIME_PATTERN =
 const TIME_PATTERN = /^\d{2}:\d{2}$/;
 const STATUS_VALUES = new Set([
   "booked",
+  "reservedMonthly",
   "completed",
   "canceledByCustomer",
   "canceledByInstructor",
@@ -1085,15 +1083,33 @@ export function validateNormalizedImportFiles(
     );
   }
 
-  const classOccupancy = new Set(
-    parsed["classes.csv"]
-      .filter((row) =>
-        ["booked", "rebooked", "completed"].includes(row.data.status),
+  const classOccupancy = new Set<string>();
+  const monthlyOccupancy = new Set<string>();
+  for (const row of parsed["classes.csv"]) {
+    if (
+      !["booked", "rebooked", "completed", "reservedMonthly"].includes(
+        row.data.status,
       )
-      .map((row) =>
-        instructorTimeKey(row.data.instructor_ref, row.data.date_time),
-      ),
-  );
+    )
+      continue;
+    const key = instructorTimeKey(row.data.instructor_ref, row.data.date_time);
+    if (
+      row.data.instructor_ref &&
+      row.data.date_time &&
+      (monthlyOccupancy.has(key) ||
+        (row.data.status === "reservedMonthly" && classOccupancy.has(key)))
+    ) {
+      addIssue(
+        issues,
+        "classes.csv",
+        row.rowNumber,
+        "date_time",
+        "Monthly reservation overlaps an occupied class",
+      );
+    }
+    classOccupancy.add(key);
+    if (row.data.status === "reservedMonthly") monthlyOccupancy.add(key);
+  }
   for (const row of parsed["instructor_absences.csv"]) {
     if (
       row.data.program &&
@@ -1121,6 +1137,20 @@ export function validateNormalizedImportFiles(
         row.rowNumber,
         "absent_at",
         "Program slot overlaps an occupied class",
+      );
+    }
+    if (
+      !row.data.program &&
+      monthlyOccupancy.has(
+        instructorTimeKey(row.data.instructor_ref, row.data.absent_at),
+      )
+    ) {
+      addIssue(
+        issues,
+        "instructor_absences.csv",
+        row.rowNumber,
+        "absent_at",
+        "Instructor absence overlaps a monthly reservation",
       );
     }
     assertRequired(
@@ -1336,16 +1366,31 @@ export function validateNormalizedImportFiles(
       .map(({ data }) => data.recurring_class_ref),
   );
   for (const row of parsed["classes.csv"]) {
-    if (
+    const isMonthly =
       monthlySubscriptionRefs.has(row.data.subscription_ref) ||
-      monthlyRecurringRefs.has(row.data.recurring_class_ref)
+      monthlyRecurringRefs.has(row.data.recurring_class_ref);
+    if (isMonthly !== (row.data.status === "reservedMonthly")) {
+      addIssue(
+        issues,
+        "classes.csv",
+        row.rowNumber,
+        "status",
+        "Twice-monthly occurrences must be imported as reservedMonthly, and other plans cannot use reservedMonthly.",
+      );
+    }
+    if (
+      row.data.status === "reservedMonthly" &&
+      (!row.data.date_time ||
+        !row.data.instructor_ref ||
+        row.data.rebookable_until ||
+        row.data.is_free_trial !== "false")
     ) {
       addIssue(
         issues,
         "classes.csv",
         row.rowNumber,
-        "subscription_ref",
-        "Import twice-monthly classes as regular slots and confirm their dates in the app.",
+        "status",
+        "Monthly reservations require a scheduled instructor and date, no rebooking deadline, and a non-trial class.",
       );
     }
     assertRequired(
@@ -1922,6 +1967,23 @@ export function validateNormalizedImportFiles(
 
   for (const row of parsed["classes.csv"]) {
     const recurring = recurringByRef.get(row.data.recurring_class_ref);
+    if (
+      row.data.status === "reservedMonthly" &&
+      (!recurring ||
+        !monthlyRecurringRefs.has(row.data.recurring_class_ref) ||
+        row.data.subscription_ref !== recurring.data.subscription_ref ||
+        row.data.instructor_ref !== recurring.data.instructor_ref ||
+        row.data.customer_ref !==
+          householdBySubscriptionRef.get(row.data.subscription_ref))
+    ) {
+      addIssue(
+        issues,
+        "classes.csv",
+        row.rowNumber,
+        "recurring_class_ref",
+        "Monthly reservations must match their recurring class, subscription, instructor and household.",
+      );
+    }
     if (recurring?.data.is_group !== "true") continue;
     if (
       row.data.is_free_trial !== "false" ||
@@ -1976,13 +2038,6 @@ function getGroupRoster(parsed: ParsedNormalizedRows) {
     groups.get(data.recurring_class_ref)?.push(data.child_ref);
   }
   return groups;
-}
-
-function isTwiceMonthlyPlan(data: RowByFile["plans.csv"]) {
-  return (
-    data.twice_monthly === "true" ||
-    (!data.twice_monthly && /月\s*2\s*回/.test(data.name.normalize("NFKC")))
-  );
 }
 
 function parseOptionalDate(value: string): Date | null {
@@ -2385,20 +2440,6 @@ async function insertValidatedRows(
       data: attendance,
       skipDuplicates: true,
     });
-  }
-
-  const monthlySubscriptions = await tx.subscription.findMany({
-    where: {
-      plan: { twiceMonthly: true },
-      recurringClass: { some: { instructorId: { not: null } } },
-    },
-    select: { id: true },
-    orderBy: { id: "asc" },
-  });
-  for (const month of getMonthlySelectionMonths(classUpdatedAt)) {
-    for (const { id } of monthlySubscriptions) {
-      await reserveMonthlyClasses(tx, id, month, classUpdatedAt);
-    }
   }
 }
 
