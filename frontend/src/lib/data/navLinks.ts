@@ -72,11 +72,6 @@ export function getLinks(
       icon: CalendarDaysIcon,
     },
     {
-      name: "ALA・クラブ開催枠",
-      href: "/admins/program-slots",
-      icon: CalendarIcon,
-    },
-    {
       name: "クラスリスト",
       href: "/admins/class-list",
       icon: ClipboardDocumentListIcon,
@@ -100,6 +95,11 @@ export function getLinks(
       name: "インストラクター\nプロフィール",
       href: "/admins/instructor-profiles",
       icon: UsersIcon,
+    },
+    {
+      name: "ALA・クラブアーソボ",
+      href: "/admins/program-slots",
+      icon: CalendarIcon,
     },
     {
       name: "アーソボカレンダー",

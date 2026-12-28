@@ -222,7 +222,7 @@ export default function ProgramSlotManagement({
     <div className={styles.container}>
       <div className={styles.heading}>
         <div>
-          <h1>ALA・クラブ開催枠</h1>
+          <h1>ALA・クラブアーソボ開催枠</h1>
           <p>
             講師カレンダーに表示する開催枠を登録・変更します。時刻は日本時間です。
           </p>

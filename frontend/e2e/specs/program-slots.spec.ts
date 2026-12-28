@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { ADMIN_STATE } from "../global-setup";
 
-test.use({ storageState: ADMIN_STATE });
+test.use({ storageState: ADMIN_STATE, viewport: { width: 1280, height: 900 } });
 
 const dateAfter = (days: number) =>
   new Date(Date.now() + (days * 24 + 9) * 60 * 60 * 1000)
@@ -12,9 +12,9 @@ test("admin registers, edits and removes a weekly ALA or Club series", async ({
   page,
 }, testInfo) => {
   await page.goto("/admins/dashboard");
-  await page.getByRole("link", { name: "ALA・クラブ開催枠" }).click();
+  await page.getByRole("link", { name: "ALA・クラブアーソボ" }).click();
   await expect(
-    page.getByRole("heading", { name: "ALA・クラブ開催枠" }),
+    page.getByRole("heading", { name: "ALA・クラブアーソボ開催枠" }),
   ).toBeVisible();
 
   await page.getByLabel("講師", { exact: true }).selectOption({ index: 1 });
