@@ -1,4 +1,3 @@
-import { Prisma } from "@prisma/client";
 import { prisma } from "../../prisma/prismaClient";
 import { MessageTarget } from "../types";
 import {
@@ -6,12 +5,17 @@ import {
   MONTHS_TO_GET_POSTS,
 } from "../utils/commonUtils";
 
-export const getMessageBoardPosts = async () => {
+export const getMessageBoardPosts = async (
+  role: "admin" | "customer" | "instructor",
+) => {
   const thresholdDate = new Date();
   thresholdDate.setMonth(thresholdDate.getMonth() - MONTHS_TO_GET_POSTS);
 
   return prisma.messageBoardPost.findMany({
     where: {
+      ...(role === "admin"
+        ? {}
+        : { target: { in: [MessageTarget[role], MessageTarget.both] } }),
       createdAt: {
         gte: thresholdDate,
       },

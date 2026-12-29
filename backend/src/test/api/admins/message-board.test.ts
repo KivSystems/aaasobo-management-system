@@ -52,31 +52,47 @@ describe("GET /admins/message-board", () => {
     });
   });
 
-  it("allows customer and instructor users", async () => {
+  it("returns only posts addressed to each role and excludes expired posts", async () => {
+    const admin = await createAdmin();
     const customer = await createCustomer();
     const instructor = await createInstructor();
+    const adminCookie = await generateAuthCookie(admin.id, "admin");
     const customerCookie = await generateAuthCookie(customer.id, "customer");
     const instructorCookie = await generateAuthCookie(
       instructor.id,
       "instructor",
     );
 
+    const customerPost = await prisma.messageBoardPost.create({
+      data: { target: MessageTarget.customer, body: "Customer message" },
+    });
+    const instructorPost = await prisma.messageBoardPost.create({
+      data: { target: MessageTarget.instructor, body: "Instructor message" },
+    });
+    const bothPost = await prisma.messageBoardPost.create({
+      data: { target: MessageTarget.both, body: "Shared message" },
+    });
     await prisma.messageBoardPost.create({
       data: {
-        target: MessageTarget.instructor,
-        body: "Instructor message",
+        target: MessageTarget.both,
+        body: "Expired message",
+        createdAt: new Date(Date.now() - 120 * 24 * 60 * 60 * 1000),
       },
     });
 
-    await request(server)
-      .get("/admins/message-board")
-      .set("Cookie", customerCookie)
-      .expect(200);
-
-    await request(server)
-      .get("/admins/message-board")
-      .set("Cookie", instructorCookie)
-      .expect(200);
+    for (const [cookie, expected] of [
+      [adminCookie, [customerPost.id, instructorPost.id, bothPost.id]],
+      [customerCookie, [customerPost.id, bothPost.id]],
+      [instructorCookie, [instructorPost.id, bothPost.id]],
+    ] as const) {
+      const response = await request(server)
+        .get("/admins/message-board")
+        .set("Cookie", cookie)
+        .expect(200);
+      expect(
+        response.body.data.map((post: { id: number }) => post.id).sort(),
+      ).toEqual([...expected].sort());
+    }
   });
 
   it("fails for unauthenticated request", async () => {
