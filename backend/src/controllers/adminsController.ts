@@ -1268,9 +1268,14 @@ export const getClassesWithinPeriodController = async (
 };
 
 export const getMessageBoardPostsController = async (
-  _: unknown,
+  req: RequestWith,
   res: Response,
 ) => {
+  const role = req.user?.userType;
+  if (role !== "admin" && role !== "customer" && role !== "instructor") {
+    return res.status(403).json({ message: "Forbidden" });
+  }
+
   interface MessageBoardPost {
     id: number;
     target: number;
@@ -1279,7 +1284,7 @@ export const getMessageBoardPostsController = async (
   }
 
   try {
-    const posts: MessageBoardPost[] = await getMessageBoardPosts();
+    const posts: MessageBoardPost[] = await getMessageBoardPosts(role);
     const data = posts.map((post) => ({
       id: post.id,
       target: post.target,
