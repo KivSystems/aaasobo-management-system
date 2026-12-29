@@ -382,20 +382,6 @@ type MessageBoardPostItem = {
   createdAt: string;
 };
 
-type InstructorCalendarClientProps = {
-  adminId?: number | null;
-  instructorId: number | null;
-  userSessionType?: UserType;
-  instructorCalendarEvents: EventType[];
-  validRange: {
-    start: string;
-    end: string;
-  };
-  businessSchedule: BusinessSchedule[];
-  colorsForEvents: { event: string; color: string }[];
-  messageBoardPosts?: MessageBoardPostItem[];
-};
-
 type RebookableClass = {
   isGroup?: boolean;
   groupPlan?: Plan;

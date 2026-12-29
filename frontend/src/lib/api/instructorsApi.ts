@@ -626,56 +626,6 @@ export const saveInstructorTags = async (
   return (await response.json()) as { success: boolean };
 };
 
-export const getCalendarClasses = async (
-  instructorId: number,
-  cookie?: string,
-): Promise<EventType[] | []> => {
-  try {
-    let apiURL;
-    let headers;
-    let response;
-    const method = "GET";
-
-    if (cookie) {
-      // From server component
-      apiURL = `${BACKEND_ORIGIN}/instructors/${instructorId}/calendar-classes`;
-      headers = { "Content-Type": "application/json", Cookie: cookie };
-      response = await fetch(apiURL, {
-        method,
-        headers,
-        cache: "no-store",
-      });
-    } else {
-      // From client component (via proxy)
-      apiURL = `${process.env.NEXT_PUBLIC_FRONTEND_ORIGIN}/api/proxy`;
-      const backendEndpoint = `/instructors/${instructorId}/calendar-classes`;
-      headers = {
-        "Content-Type": "application/json",
-        "backend-endpoint": backendEndpoint,
-        "no-cache": "no-cache",
-      };
-      response = await fetch(apiURL, {
-        method,
-        headers,
-      });
-    }
-
-    if (response.status !== 200) {
-      throw new Error(`HTTP Status: ${response.status} ${response.statusText}`);
-    }
-
-    const data = await response.json();
-
-    return data;
-  } catch (error) {
-    console.error(
-      "API error while fetching instructor calendar classes:",
-      error,
-    );
-    throw new Error(FAILED_TO_FETCH_INSTRUCTOR_CLASSES);
-  }
-};
-
 export const getSameDateClasses = async (
   instructorId: number,
   classId: number,
@@ -986,6 +936,7 @@ export const getInstructorCalendarSlots = async (
   instructorId: number,
   startDate: string,
   endDate: string,
+  includeCanceled = false,
   cookie?: string,
 ) => {
   try {
@@ -993,6 +944,7 @@ export const getInstructorCalendarSlots = async (
       start: startDate,
       end: endDate,
       timezone: "Asia/Tokyo",
+      ...(includeCanceled ? { includeCanceled: "true" } : {}),
     });
 
     let apiURL;

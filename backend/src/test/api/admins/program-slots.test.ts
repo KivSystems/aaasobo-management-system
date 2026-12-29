@@ -384,6 +384,57 @@ describe("weekly admin program schedule management", () => {
     expect(await prisma.instructorProgramSchedule.count()).toBe(1);
   });
 
+  it("includes canceled class details on request without blocking availability", async () => {
+    const cookie = await createAdminAuthCookie();
+    const instructor = await availableInstructor();
+    const customer = await createCustomer();
+    const canceled = await createClass(customer.id, instructor.id, at(monday), {
+      status: "canceledByInstructor",
+    });
+    const canceledAdmin = await createClass(
+      customer.id,
+      instructor.id,
+      at(monday, "17:30"),
+      {
+        status: "canceledByAdmin",
+      },
+    );
+    const url = `/instructors/${instructor.id}/calendar-slots?start=${monday}&end=2027-05-04&timezone=Asia/Tokyo`;
+    const original = await request(server)
+      .get(url)
+      .set("Cookie", cookie)
+      .expect(200);
+    expect(
+      original.body.data.filter((slot: { slotType: string }) =>
+        slot.slotType.startsWith("canceled"),
+      ),
+    ).toEqual([]);
+    const response = await request(server)
+      .get(url + "&includeCanceled=true")
+      .set("Cookie", cookie)
+      .expect(200);
+    expect(response.body.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          slotType: "canceledByInstructor",
+          classId: canceled.id,
+        }),
+        expect.objectContaining({
+          slotType: "canceledByAdmin",
+          classId: canceledAdmin.id,
+        }),
+        expect.objectContaining({
+          slotType: "open",
+          start: at(monday).toISOString(),
+        }),
+        expect.objectContaining({
+          slotType: "open",
+          start: at(monday, "17:30").toISOString(),
+        }),
+      ]),
+    );
+  });
+
   it("distinguishes CA and ALA, preserving existing matching prefixes", async () => {
     const cookie = await createAdminAuthCookie();
     const instructor = await availableInstructor();

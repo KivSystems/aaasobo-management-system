@@ -48,6 +48,7 @@ type InstructorSlotCalendarProps = {
   getClassDetailUrl: (classId: number) => string;
   headerRight?: ReactNode;
   refreshKey?: number;
+  includeCanceled?: boolean;
   calendarOptions?: Partial<CalendarOptions>;
 };
 
@@ -62,6 +63,7 @@ const SLOT_LABELS: Record<InstructorCalendarSlotType, string> = {
   absence: "Absent",
   program: "Program",
   canceledByInstructor: "Canceled",
+  canceledByAdmin: "Canceled",
 };
 
 const SLOT_LABELS_JA: Record<InstructorCalendarSlotType, string> = {
@@ -73,6 +75,7 @@ const SLOT_LABELS_JA: Record<InstructorCalendarSlotType, string> = {
   absence: "欠勤",
   program: "開催枠",
   canceledByInstructor: "キャンセル済み",
+  canceledByAdmin: "キャンセル済み",
 };
 
 const SLOT_SYMBOLS: Record<InstructorCalendarSlotType, string> = {
@@ -84,6 +87,7 @@ const SLOT_SYMBOLS: Record<InstructorCalendarSlotType, string> = {
   absence: "−",
   program: "◆",
   canceledByInstructor: "×",
+  canceledByAdmin: "×",
 };
 
 const CLICKABLE_SLOT_TYPES: InstructorCalendarSlotType[] = [
@@ -91,6 +95,7 @@ const CLICKABLE_SLOT_TYPES: InstructorCalendarSlotType[] = [
   "rebooked",
   "completed",
   "canceledByInstructor",
+  "canceledByAdmin",
 ];
 
 const formatJSTDate = (date: Date) => {
@@ -124,6 +129,7 @@ export default function InstructorSlotCalendar({
   getClassDetailUrl,
   headerRight,
   refreshKey = 0,
+  includeCanceled = false,
   calendarOptions,
 }: InstructorSlotCalendarProps) {
   const router = useRouter();
@@ -131,6 +137,8 @@ export default function InstructorSlotCalendar({
   const [businessEventLegend, setBusinessEventLegend] = useState<
     { event: string; color: string }[]
   >([]);
+
+  const [loadError, setLoadError] = useState(false);
 
   const fetchCalendarEvents = useCallback(
     async (info: EventSourceFuncArg) => {
@@ -144,8 +152,10 @@ export default function InstructorSlotCalendar({
           instructorId,
           startStr,
           endStr,
+          includeCanceled,
         );
 
+        setLoadError(false);
         const seenEvents = new Set<string>();
         setBusinessEventLegend(
           response.data
@@ -163,11 +173,12 @@ export default function InstructorSlotCalendar({
         return response.data.map(buildSlotEvent);
       } catch (error) {
         console.error("Failed to fetch instructor calendar slots:", error);
+        setLoadError(true);
         setBusinessEventLegend([]);
         return [];
       }
     },
-    [instructorId],
+    [instructorId, includeCanceled],
   );
 
   const handleEventClick = useCallback(
@@ -227,6 +238,13 @@ export default function InstructorSlotCalendar({
 
   return (
     <>
+      {loadError && (
+        <p role="alert">
+          {language === "ja"
+            ? "クラスを読み込めませんでした。もう一度お試しください。"
+            : "Could not load classes. Please try again."}
+        </p>
+      )}
       <Calendar
         key={refreshKey}
         height="auto"
@@ -248,6 +266,7 @@ export default function InstructorSlotCalendar({
             rebooked: styles.slotBooked,
             completed: styles.slotCompleted,
             canceledByInstructor: styles.slotCanceled,
+            canceledByAdmin: styles.slotCanceled,
             absence: styles.slotAbsent,
             program: styles.slotProgram,
           };
