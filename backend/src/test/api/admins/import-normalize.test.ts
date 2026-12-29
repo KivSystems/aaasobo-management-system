@@ -1320,6 +1320,160 @@ describe("makeup balances in replacement imports", () => {
   });
 });
 
+describe("subscription unique select_type in replacement imports", () => {
+  it("rejects missing or duplicate Select-Type links before import", () => {
+    const files = buildMinimalNormalizedFiles();
+    const [header, first] = files["subscriptions.csv"].trimEnd().split("\n");
+    const second = first.replace("SU0001", "SU0002");
+    files["subscriptions.csv"] = [header, first, second].join("\n") + "\n";
+    expect(validateNormalizedImportFiles(files).issues).toContainEqual({
+      file: "subscriptions.csv",
+      row: 3,
+      column: "select_type",
+      message: "select_type must be unique (already used on row 2)",
+    });
+    files["subscriptions.csv"] = files["subscriptions.csv"].replaceAll(
+      "https://example.com/subscriptions/cu0001-pl0001",
+      "   ",
+    );
+    expect(validateNormalizedImportFiles(files).issues).toEqual([
+      {
+        file: "subscriptions.csv",
+        row: 2,
+        column: "select_type",
+        message: "Value is required",
+      },
+      {
+        file: "subscriptions.csv",
+        row: 3,
+        column: "select_type",
+        message: "Value is required",
+      },
+    ]);
+  });
+});
+
+describe("instructor unique fields in replacement imports", () => {
+  const requiredUniqueColumns = [
+    "email",
+    "class_url",
+    "icon",
+    "nickname",
+    "meeting_id",
+    "passcode",
+  ] as const;
+
+  function twoInstructorFiles() {
+    const files = buildMinimalNormalizedFiles();
+    const [header, first] = files["instructors.csv"].trimEnd().split("\n");
+    const firstRow = first.split(",");
+    const secondRow = first
+      .replace("IN0001", "IN0002")
+      .replace("Instructor One", "Instructor Two")
+      .replace("instructor.one", "instructor.two")
+      .replaceAll("in0001", "in0002")
+      .replace("11111111111", "22222222222")
+      .replace("PASS0001", "PASS0002")
+      .split(",");
+    return { files, header, firstRow, secondRow };
+  }
+
+  it("accepts distinct populated unique instructor fields", () => {
+    const { files, header, firstRow, secondRow } = twoInstructorFiles();
+    files["instructors.csv"] =
+      [header, firstRow.join(","), secondRow.join(",")].join("\n") + "\n";
+    expect(validateNormalizedImportFiles(files).issues).toEqual([]);
+  });
+
+  it.each(requiredUniqueColumns)(
+    "rejects missing or whitespace-only %s before import",
+    (column) => {
+      const { files, header, firstRow, secondRow } = twoInstructorFiles();
+      const index = header.split(",").indexOf(column);
+      firstRow[index] = "";
+      secondRow[index] = "   ";
+      files["instructors.csv"] =
+        [header, firstRow.join(","), secondRow.join(",")].join("\n") + "\n";
+      expect(validateNormalizedImportFiles(files).issues).toEqual([
+        {
+          file: "instructors.csv",
+          row: 2,
+          column,
+          message: "Value is required",
+        },
+        {
+          file: "instructors.csv",
+          row: 3,
+          column,
+          message: "Value is required",
+        },
+      ]);
+    },
+  );
+
+  it.each(requiredUniqueColumns)(
+    "rejects duplicate populated %s with the conflicting source row",
+    (column) => {
+      const { files, header, firstRow, secondRow } = twoInstructorFiles();
+      const index = header.split(",").indexOf(column);
+      secondRow[index] = firstRow[index];
+      files["instructors.csv"] =
+        [header, firstRow.join(","), secondRow.join(",")].join("\n") + "\n";
+      expect(validateNormalizedImportFiles(files).issues).toEqual([
+        {
+          file: "instructors.csv",
+          row: 3,
+          column,
+          message: `${column} must be unique (already used on row 2)`,
+        },
+      ]);
+    },
+  );
+
+  it("returns 400 for duplicate blank icons in a ZIP and preserves previously imported data", async () => {
+    const admin = await createAdmin();
+    const authCookie = await generateAuthCookie(admin.id, "admin");
+    const existingInstructor = await createInstructor();
+    const { files, header, firstRow, secondRow } = twoInstructorFiles();
+    const index = header.split(",").indexOf("icon");
+    firstRow[index] = "";
+    secondRow[index] = "";
+    files["instructors.csv"] =
+      [header, firstRow.join(","), secondRow.join(",")].join("\n") + "\n";
+
+    const response = await request(server)
+      .post("/admins/import/execute")
+      .set("Cookie", authCookie)
+      .attach("file", await buildZipBuffer(files), {
+        filename: "normalized.zip",
+        contentType: "application/zip",
+      })
+      .expect(400);
+
+    expect(response.body.message).toBe("Normalized import validation failed");
+    expect(response.body.issues).toEqual([
+      {
+        file: "instructors.csv",
+        row: 2,
+        column: "icon",
+        message: "Value is required",
+      },
+      {
+        file: "instructors.csv",
+        row: 3,
+        column: "icon",
+        message: "Value is required",
+      },
+    ]);
+    expect(await prisma.instructor.count()).toBe(1);
+    expect(
+      await prisma.instructor.findUnique({
+        where: { id: existingInstructor.id },
+      }),
+    ).not.toBeNull();
+  });
+});
+
 describe("instructor birthdays in replacement imports", () => {
   it.each(["02-29", "12-31"])(
     "stores only month/day from %s",
