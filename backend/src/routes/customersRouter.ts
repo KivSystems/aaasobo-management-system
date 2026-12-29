@@ -8,6 +8,7 @@ import {
   getCustomerByIdController,
   getClassesController,
   getRebookableClassesController,
+  getBookingSummaryController,
   verifyCustomerEmailController,
   checkEmailConflictsController,
   getChildProfilesController,
@@ -29,6 +30,7 @@ import {
   UpdateProfileResponse,
   NewSubscriptionResponse,
   RebookableClassesResponse,
+  BookingSummaryResponse,
   UpcomingClassesResponse,
   CustomerClassesResponse,
   ChildProfilesResponse,
@@ -157,6 +159,24 @@ const updateCustomerProfileConfig = {
       "409": { description: "Email already exists" },
       "500": { description: "Internal server error" },
       "503": { description: "Failed to send verification email" },
+    },
+  },
+} as const;
+
+const getBookingSummaryConfig = {
+  method: "get" as const,
+  middleware: [
+    verifyAuthentication(AUTH_ROLES.AC, { requireIdCheck: AUTH_ROLES.C }),
+  ] as RequestHandler[],
+  handler: getBookingSummaryController,
+  paramsSchema: CustomerIdParams,
+  openapi: {
+    summary: "Get the class booking button summary",
+    description:
+      "Counts and flags for booking actions without fetching modal details.",
+    responses: {
+      "200": { description: "Booking summary", schema: BookingSummaryResponse },
+      "500": { description: "Internal server error", schema: ErrorResponse },
     },
   },
 } as const;
@@ -327,6 +347,7 @@ const routeConfigs = {
   "/:id/classes": [getCustomerClassesConfig],
   "/:id/customer": [getCustomerProfileConfig],
   "/:id/free-trial/decline": [declineFreeTrialConfig],
+  "/:id/booking-summary": [getBookingSummaryConfig],
   "/:id/rebookable-classes": [getRebookableClassesConfig],
   "/:id/seen-welcome": [markWelcomeSeenConfig],
   "/:id/subscription": [registerSubscriptionConfig],

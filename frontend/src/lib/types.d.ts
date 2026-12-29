@@ -66,6 +66,7 @@ type Customer = {
 };
 
 type CustomerClass = {
+  isGroup?: boolean;
   classId: number;
   start: string;
   end: string;
@@ -88,7 +89,7 @@ type Child = {
   id: number;
   customerId?: number;
   name: string;
-  birthdate?: string;
+  birthdate?: string | null;
   personalInfo?: string | null;
 };
 
@@ -101,6 +102,7 @@ type Plan = {
   planNameEng?: string;
   description: string;
   weeklyClassTimes?: number;
+  twiceMonthly?: boolean;
   terminationAt?: string | null;
   englishBackground: EnglishBackground;
 };
@@ -138,6 +140,15 @@ type RecurringClasses = {
 };
 
 type RecurringClass = {
+  groupSelection?: {
+    households: {
+      id: number;
+      name: string;
+      children: Pick<Child, "id" | "name">[];
+    }[];
+    selectedChildIds: number[];
+  };
+  isGroup?: boolean;
   id: number;
   dateTime: string;
   instructorId: number;
@@ -286,6 +297,7 @@ type DeleteFormState = {
 };
 
 type UpcomingClass = {
+  isGroup?: boolean;
   id: number;
   dateTime: string;
   instructor: {
@@ -370,34 +382,17 @@ type MessageBoardPostItem = {
   createdAt: string;
 };
 
-type InstructorCalendarClientProps = {
-  adminId?: number | null;
-  instructorId: number | null;
-  userSessionType?: UserType;
-  instructorCalendarEvents: EventType[];
-  validRange: {
-    start: string;
-    end: string;
-  };
-  businessSchedule: BusinessSchedule[];
-  colorsForEvents: { event: string; color: string }[];
-  messageBoardPosts?: MessageBoardPostItem[];
-};
-
 type RebookableClass = {
+  isGroup?: boolean;
+  groupPlan?: Plan;
+  groupChildIds?: number[];
   id: number;
+  makeupCreditCount?: number;
+  makeupCreditImported?: boolean;
   rebookableUntil: Date;
   classCode: string;
   isFreeTrial: boolean;
-  subscription: Subscription;
-};
-
-type RebookingModalControllerProps = {
-  rebookableClasses: RebookableClass[] | [];
-  hasChildProfile: boolean;
-  userSessionType?: UserType;
-  terminationAt: string | null;
-  modalContent: React.ReactNode;
+  subscription: Subscription | null;
 };
 
 type RebookingModalProps = {

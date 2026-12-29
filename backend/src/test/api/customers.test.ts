@@ -17,6 +17,7 @@ import {
   createVerificationToken,
   createClassAttendance,
   generateTestCustomer,
+  generateAuthCookie,
 } from "../testUtils";
 
 describe("POST /customers/check-email-conflicts", () => {
@@ -349,14 +350,14 @@ describe("GET /customers/:id/child-profiles", () => {
     expect(response.body).toHaveLength(2);
   });
 
-  it("returns imported child profiles without personal information", async () => {
+  it("returns imported child profiles without a birthdate or personal information", async () => {
     const authCookie = await createAdminAuthCookie();
     const customer = await createCustomer();
     const child = await prisma.child.create({
       data: {
         customerId: customer.id,
         name: faker.person.fullName(),
-        birthdate: faker.date.past({ years: 10 }),
+        birthdate: null,
         personalInfo: null,
       },
     });
@@ -367,7 +368,11 @@ describe("GET /customers/:id/child-profiles", () => {
       .expect(200);
 
     expect(response.body).toEqual([
-      expect.objectContaining({ id: child.id, personalInfo: null }),
+      expect.objectContaining({
+        id: child.id,
+        birthdate: null,
+        personalInfo: null,
+      }),
     ]);
   });
 });
@@ -463,44 +468,82 @@ describe("PATCH /customers/:id/free-trial/decline", () => {
 });
 
 describe("GET /customers/:id/rebookable-classes", () => {
-  it("succeed for valid customer ID with rebookable classes", async () => {
-    const authCookie = await createAdminAuthCookie();
-    const customer = await createCustomer();
+  it("returns only eligible regular and trial credits in deadline order, with distinct cutoffs and customer scope", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-01T00:00:00.000Z"));
+    try {
+      const customer = await createCustomer();
+      const other = await createCustomer();
+      const make = (
+        hours: number,
+        isFreeTrial: boolean,
+        status:
+          | "pending"
+          | "canceledByCustomer"
+          | "canceledByAdmin"
+          | "booked"
+          | "reservedMonthly",
+        customerId = customer.id,
+      ) =>
+        createClass(customerId, undefined, undefined, {
+          status,
+          isFreeTrial,
+          rebookableUntil: new Date(Date.now() + hours * 3600000),
+        });
+      const regularLater = await make(10, false, "canceledByCustomer");
+      const trial = await make(72, true, "pending");
+      const regularBoundary = await make(3, false, "canceledByAdmin");
+      await make(2.99, false, "canceledByAdmin");
+      await make(71.99, true, "pending");
+      await make(96, false, "booked");
+      await make(96, false, "reservedMonthly");
+      await make(100, false, "canceledByAdmin", other.id);
+      const endpoint = `/customers/${customer.id}/rebookable-classes`;
+      const response = await request(server)
+        .get(endpoint)
+        .set("Cookie", await generateAuthCookie(customer.id, "customer"))
+        .expect(200);
+      expect(
+        response.body.map(
+          ({ id, isFreeTrial }: { id: number; isFreeTrial: boolean }) => ({
+            id,
+            isFreeTrial,
+          }),
+        ),
+      ).toEqual([
+        { id: regularBoundary.id, isFreeTrial: false },
+        { id: regularLater.id, isFreeTrial: false },
+        { id: trial.id, isFreeTrial: true },
+      ]);
+      const adminResponse = await request(server)
+        .get(endpoint)
+        .set("Cookie", await createAdminAuthCookie())
+        .expect(200);
+      expect(adminResponse.body).toEqual(response.body);
+      const summaryPath = `/customers/${customer.id}/booking-summary`;
+      const summary = await request(server)
+        .get(summaryPath)
+        .set("Cookie", await generateAuthCookie(customer.id, "customer"))
+        .expect(200);
+      expect(summary.body).toEqual({
+        rebookableCount: response.body.length,
+        hasMonthlySelection: false,
+        hasChildProfile: false,
+      });
+      await request(server)
+        .get(summaryPath)
+        .set("Cookie", await generateAuthCookie(other.id, "customer"))
+        .expect(403);
+      await request(server).get(summaryPath).expect(401);
 
-    // Create a regular rebookable class
-    const adminCanceledClass = await createClass(
-      customer.id,
-      undefined,
-      undefined,
-      {
-        status: "canceledByAdmin",
-        rebookableUntil: new Date(Date.now() + 86400000),
-      },
-    );
-
-    // Create a free trial class
-    await prisma.class.create({
-      data: {
-        customerId: customer.id,
-        status: "pending",
-        isFreeTrial: true,
-        classCode: faker.string.alphanumeric(8).toUpperCase(),
-        rebookableUntil: new Date(Date.now() + 86400000), // 1 day from now
-        updatedAt: new Date(),
-      },
-    });
-
-    const response = await request(server)
-      .get(`/customers/${customer.id}/rebookable-classes`)
-      .set("Cookie", authCookie)
-      .expect(200);
-
-    expect(Array.isArray(response.body)).toBe(true);
-    expect(response.body).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ id: adminCanceledClass.id }),
-      ]),
-    );
+      await request(server)
+        .get(endpoint)
+        .set("Cookie", await generateAuthCookie(other.id, "customer"))
+        .expect(403);
+      await request(server).get(endpoint).expect(401);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -618,6 +661,33 @@ describe("GET /customers/:id/upcoming-classes", () => {
       futureDate,
     );
 
+    const other = await createCustomer();
+    await createClass(
+      other.id,
+      instructor.id,
+      new Date(futureDate.getTime() + 3600000),
+    );
+    await createClass(
+      customer.id,
+      instructor.id,
+      new Date(Date.now() - 86400000),
+    );
+    await createClass(
+      customer.id,
+      instructor.id,
+      new Date(futureDate.getTime() + 7200000),
+      {
+        status: "reservedMonthly",
+      },
+    );
+    await createClass(
+      customer.id,
+      instructor.id,
+      new Date(futureDate.getTime() + 10800000),
+      {
+        status: "canceledByCustomer",
+      },
+    );
     // Create class attendance
     await createClassAttendance(upcomingClass.id, child.id);
 
@@ -626,6 +696,8 @@ describe("GET /customers/:id/upcoming-classes", () => {
       .set("Cookie", authCookie)
       .expect(200);
 
-    expect(response.body).toHaveLength(1);
+    expect(response.body.map((item: { id: number }) => item.id)).toEqual([
+      upcomingClass.id,
+    ]);
   });
 });

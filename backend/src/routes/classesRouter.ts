@@ -1,5 +1,6 @@
 import express, { RequestHandler } from "express";
 import {
+  bookWithMakeupCreditController,
   cancelClassController,
   cancelClassesController,
   checkChildConflictsController,
@@ -17,6 +18,7 @@ import { RouteConfig } from "../openapi/routerRegistry";
 import {
   ClassIdParams,
   RebookClassRequest,
+  BookWithMakeupCreditRequest,
   CreateClassesForMonthRequest,
   CheckDoubleBookingRequest,
   CheckChildConflictsRequest,
@@ -105,6 +107,31 @@ const routeConfigs: Record<string, readonly RouteConfig[]> = {
           },
           "500": {
             description: "Internal server error",
+          },
+        },
+      },
+    },
+  ],
+  "/makeup-credits/:id/book": [
+    {
+      method: "post",
+      middleware: [verifyAuthentication(AUTH_ROLES.AC)] as RequestHandler[],
+      handler: bookWithMakeupCreditController,
+      paramsSchema: ClassIdParams,
+      bodySchema: BookWithMakeupCreditRequest,
+      openapi: {
+        summary: "Book a class using a makeup credit",
+        description:
+          "Book an available instructor slot using an imported or granted makeup credit",
+        responses: {
+          "201": { description: "Class booked successfully" },
+          "400": {
+            description: "Credit or instructor unavailable",
+            schema: RebookClassErrorResponse,
+          },
+          "403": {
+            description: "Booking forbidden",
+            schema: RebookClassErrorResponse,
           },
         },
       },

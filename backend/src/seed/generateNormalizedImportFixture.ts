@@ -2,10 +2,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import JSZip from "jszip";
 import {
-  MANDATORY_NORMALIZED_FILES,
+  NORMALIZED_FILES,
   NORMALIZED_HEADERS,
   type NormalizedFileName,
 } from "../services/adminImport/normalize";
+
+import { appendMonthlyReservations } from "../services/adminImport/monthlyReservations";
 
 const TIMEZONE = "Asia/Tokyo";
 const TZ_OFFSET = "+09:00";
@@ -13,6 +15,8 @@ const FAKER_SEED = 20250301;
 
 const DEFAULT_INSTRUCTOR_COUNT = 10;
 const CUSTOMERS_PER_INSTRUCTOR = 10;
+const PILOT_HOUSEHOLD_FRACTION = 0.1;
+const MONTHLY_PLAN_REF = "PL0005";
 const DEFAULT_DUMMY_INSTRUCTOR_ICON = "/images/default-user-icon.jpg";
 
 const PATTERN_A_SLOTS: SlotDef[] = buildPatternSlots(
@@ -42,6 +46,7 @@ type PlanDef = {
   weekly_class_times: string;
   english_background: string;
   termination_at: string;
+  twice_monthly?: string;
 };
 
 type CustomerDef = {
@@ -52,6 +57,7 @@ type CustomerDef = {
   prefecture: string;
   termination_at: string;
   has_seen_welcome: string;
+  makeup_credit_count?: string;
 };
 
 type ChildDef = {
@@ -131,6 +137,7 @@ type RecurringClassDef = {
   instructor_ref: string;
   start_at: string;
   end_at: string;
+  is_group: string;
 };
 
 type RecurringClassAttendanceDef = {
@@ -169,6 +176,14 @@ type RowMap = {
   "instructor_fees.csv": InstructorFeeDef[];
   "instructor_schedules.csv": InstructorScheduleDef[];
   "instructor_absences.csv": { instructor_ref: string; absent_at: string }[];
+  "instructor_program_schedules.csv": {
+    instructor_ref: string;
+    program: "CLUB" | "ALA";
+    name: string;
+    weekday: string;
+    start_time: string;
+    effective_from: string;
+  }[];
   "events.csv": EventDef[];
   "schedules.csv": ScheduleDef[];
   "system_status.csv": SystemStatusDef[];
@@ -187,6 +202,7 @@ type RecurringCandidate = {
 };
 
 type RecurringAssignment = {
+  isGroup?: boolean;
   recurringClassRef: string;
   subscriptionRef: string;
   customerRef: string;
@@ -203,6 +219,7 @@ type Args = {
   to: string;
   instructorCount: number;
   outDir: string;
+  pilot: boolean;
 };
 
 export type GenerateNormalizedImportFixtureOptions = {
@@ -210,6 +227,7 @@ export type GenerateNormalizedImportFixtureOptions = {
   completedUntil: string;
   to: string;
   instructorCount?: number;
+  pilot?: boolean;
 };
 
 export type GeneratedNormalizedImportFixture = {
@@ -223,16 +241,18 @@ function usageAndExit(message?: string): never {
     console.error(`Error: ${message}`);
   }
   console.error(
-    "Usage: ts-node ./src/seed/generateNormalizedImportFixture.ts --from YYYY-MM-DD --completed-until YYYY-MM-DD --to YYYY-MM-DD [--instructors COUNT] [--out-dir PATH]",
+    "Usage: ts-node ./src/seed/generateNormalizedImportFixture.ts --from YYYY-MM-DD --completed-until YYYY-MM-DD --to YYYY-MM-DD [--instructors COUNT] [--out-dir PATH] [--pilot]",
   );
   process.exit(1);
 }
 
 function parseArgs(argv: string[]): Args {
   const map = new Map<string, string>();
+  const pilot = argv.includes("--pilot");
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+    if (arg === "--pilot") continue;
     if (!arg.startsWith("--")) {
       usageAndExit(`Unexpected argument: ${arg}`);
     }
@@ -277,7 +297,7 @@ function parseArgs(argv: string[]): Args {
     usageAndExit("--completed-until must be <= --to");
   }
 
-  return { from, completedUntil, to, instructorCount, outDir };
+  return { from, completedUntil, to, instructorCount, outDir, pilot };
 }
 
 function parseInstructorCount(value: string | undefined): number {
@@ -385,7 +405,13 @@ function toCsv(
   fileName: NormalizedFileName,
   rows: Record<string, string>[],
 ): string {
-  const headers = NORMALIZED_HEADERS[fileName];
+  const headers: string[] = [...NORMALIZED_HEADERS[fileName]];
+  if (
+    fileName === "customers.csv" &&
+    rows.some((row) => row.makeup_credit_count)
+  ) {
+    headers.push("makeup_credit_count");
+  }
   const lines = [
     headers.join(","),
     ...rows.map((row) =>
@@ -746,6 +772,7 @@ function recurringRows(
     instructor_ref: item.instructorRef,
     start_at: item.startAt,
     end_at: "",
+    is_group: item.isGroup ? "true" : "",
   }));
 }
 
@@ -816,9 +843,101 @@ function classRowsAndAttendance(
   return { classes, classAttendance };
 }
 
+function addPilotSubscriptions(
+  plans: PlanDef[],
+  customers: CustomerDef[],
+  subscriptions: SubscriptionDef[],
+): CustomerDef[] {
+  plans.push({
+    plan_ref: MONTHLY_PLAN_REF,
+    name: "月2回プラン / Twice-monthly Plan",
+    description: "2 classes per month",
+    weekly_class_times: "1",
+    english_background: "0",
+    termination_at: "",
+    twice_monthly: "true",
+  });
+  const pilotCustomers = customers.slice(
+    -Math.floor(customers.length * PILOT_HOUSEHOLD_FRACTION),
+  );
+  const regularSubscriptions = subscriptions.slice(-pilotCustomers.length);
+  for (const regular of regularSubscriptions) {
+    subscriptions.push({
+      ...regular,
+      subscription_ref: ref("SU", subscriptions.length + 1),
+      plan_ref: MONTHLY_PLAN_REF,
+      select_type: `${regular.select_type}/twice-monthly`,
+    });
+  }
+  pilotCustomers[0].makeup_credit_count = "2";
+  return pilotCustomers;
+}
+
+function pairPilotHouseholds(
+  pilotCustomers: CustomerDef[],
+  recurring: RecurringAssignment[],
+  childRefsByCustomer: Map<string, string[]>,
+): void {
+  const firstClassByCustomer = new Map<string, RecurringAssignment>();
+  for (const assignment of recurring) {
+    if (!firstClassByCustomer.has(assignment.customerRef)) {
+      firstClassByCustomer.set(assignment.customerRef, assignment);
+    }
+  }
+  for (let index = 0; index + 1 < pilotCustomers.length; index += 2) {
+    const host = pilotCustomers[index].customer_ref;
+    const guest = pilotCustomers[index + 1].customer_ref;
+    const group = firstClassByCustomer.get(host)!;
+    group.isGroup = true;
+    group.childRefs = [
+      ...group.childRefs.slice(0, 1),
+      childRefsByCustomer.get(guest)![0],
+    ];
+  }
+}
+
+function pilotProgramRows(
+  recurring: RecurringAssignment[],
+  completedUntil: string,
+  to: string,
+): RowMap["instructor_program_schedules.csv"] {
+  const instructorRef = ref("IN", 1);
+  const occupied = new Set(
+    recurring
+      .filter((item) => item.instructorRef === instructorRef)
+      .map((item) => `${item.weekday} ${item.startTime}`),
+  );
+  const start = parseDateOnly(completedUntil);
+  const end = parseDateOnly(to);
+  const slots = slotsForInstructor(1)
+    .filter((slot) => !occupied.has(`${slot.weekday} ${slot.startTime}`))
+    .map((slot) => ({
+      ...slot,
+      firstDate: nextDateOnOrAfter(start, slot.weekday),
+    }))
+    .filter((slot) => slot.firstDate <= end)
+    .sort((a, b) =>
+      formatDateTime(formatDateOnly(a.firstDate), a.startTime).localeCompare(
+        formatDateTime(formatDateOnly(b.firstDate), b.startTime),
+      ),
+    );
+  if (slots.length < 2)
+    throw new Error(
+      "Pilot fixture needs two available program slots. Extend --to.",
+    );
+  return (["CLUB", "ALA"] as const).map((program, index) => ({
+    instructor_ref: instructorRef,
+    program,
+    name: program === "CLUB" ? "Arts and Crafts" : "English Reading",
+    weekday: String(slots[index].weekday),
+    start_time: slots[index].startTime,
+    effective_from: completedUntil,
+  }));
+}
+
 function rowsToFileMap(rows: RowMap): Record<NormalizedFileName, string> {
   const out = {} as Record<NormalizedFileName, string>;
-  for (const fileName of MANDATORY_NORMALIZED_FILES) {
+  for (const fileName of NORMALIZED_FILES) {
     const fileRows = rows[fileName] as Record<string, string>[];
     out[fileName] = toCsv(fileName, fileRows);
   }
@@ -830,7 +949,7 @@ async function writeCsvFiles(
   files: Record<NormalizedFileName, string>,
 ): Promise<void> {
   await fs.mkdir(outDir, { recursive: true });
-  for (const fileName of MANDATORY_NORMALIZED_FILES) {
+  for (const fileName of NORMALIZED_FILES) {
     await fs.writeFile(path.join(outDir, fileName), files[fileName], "utf8");
   }
 }
@@ -842,7 +961,7 @@ async function writeDeterministicZip(
   const zip = new JSZip();
   const fixedDate = new Date("1970-01-01T00:00:00.000Z");
 
-  for (const fileName of [...MANDATORY_NORMALIZED_FILES].sort()) {
+  for (const fileName of [...NORMALIZED_FILES].sort()) {
     zip.file(fileName, files[fileName], { date: fixedDate });
   }
 
@@ -877,13 +996,24 @@ export async function generateNormalizedImportFixture(
   const children = childRows(fakerEN_US, customerCount);
   const subscriptions = subscriptionRows(options.from, customerCount);
   const childRefsByCustomer = buildCustomerChildMap(children);
+  const pilotCustomers = options.pilot
+    ? addPilotSubscriptions(plans, customers, subscriptions)
+    : [];
+  const monthlySubscriptions = new Set(
+    subscriptions
+      .filter((subscription) => subscription.plan_ref === MONTHLY_PLAN_REF)
+      .map((subscription) => subscription.subscription_ref),
+  );
   const recurring = assignRecurringClasses(
     recurringCandidates(subscriptions, childRefsByCustomer, plans),
     options.from,
     instructorCount,
   );
+  pairPilotHouseholds(pilotCustomers, recurring, childRefsByCustomer);
   const { classes, classAttendance } = classRowsAndAttendance(
-    recurring,
+    recurring.filter(
+      (assignment) => !monthlySubscriptions.has(assignment.subscriptionRef),
+    ),
     options.completedUntil,
     options.to,
   );
@@ -900,6 +1030,9 @@ export async function generateNormalizedImportFixture(
       instructorCount,
     ),
     "instructor_absences.csv": [],
+    "instructor_program_schedules.csv": options.pilot
+      ? pilotProgramRows(recurring, options.completedUntil, options.to)
+      : [],
     "events.csv": eventRows(),
     "schedules.csv": scheduleRows(options.from, options.to),
     "system_status.csv": [{ status: "Running" }],
@@ -909,6 +1042,22 @@ export async function generateNormalizedImportFixture(
     "class_attendance.csv": classAttendance,
   };
 
+  appendMonthlyReservations(
+    {
+      plans: rows["plans.csv"],
+      subscriptions: rows["subscriptions.csv"],
+      recurringClasses: rows["recurring_classes.csv"],
+      recurringClassAttendance: rows["recurring_class_attendance.csv"],
+      instructorSchedules: rows["instructor_schedules.csv"],
+      instructorAbsences: rows["instructor_absences.csv"],
+      instructorProgramSchedules: rows["instructor_program_schedules.csv"],
+      events: rows["events.csv"],
+      schedules: rows["schedules.csv"],
+      classes: rows["classes.csv"],
+      classAttendance: rows["class_attendance.csv"],
+    },
+    new Date(`${options.completedUntil}T23:59:59.999+09:00`),
+  );
   const files = rowsToFileMap(rows);
   const zipFileName = `normalized-import-${options.from}_to_${options.to}.zip`;
 
@@ -922,6 +1071,7 @@ async function main(): Promise<void> {
     completedUntil: args.completedUntil,
     to: args.to,
     instructorCount: args.instructorCount,
+    pilot: args.pilot,
   });
   const { files, rows, zipFileName } = generated;
 
@@ -931,7 +1081,7 @@ async function main(): Promise<void> {
 
   console.log("Generated deterministic normalized import fixture");
   console.log(`Output directory: ${args.outDir}`);
-  for (const fileName of MANDATORY_NORMALIZED_FILES) {
+  for (const fileName of NORMALIZED_FILES) {
     const rowCount = rows[fileName].length;
     console.log(`${fileName}: ${rowCount}`);
   }

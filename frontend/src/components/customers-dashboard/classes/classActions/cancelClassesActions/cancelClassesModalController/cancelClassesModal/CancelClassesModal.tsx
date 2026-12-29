@@ -38,7 +38,18 @@ export default function CancelClassesModal({
     )
       return;
 
-    const confirmed = await confirmAlert(CONFIRM_CLASS_CANCELLATION[language]);
+    const hasGroup = upcomingClasses.some(
+      (item) =>
+        item.isGroup &&
+        selectedClasses.some(({ classId }) => classId === item.id),
+    );
+    const confirmed = await confirmAlert(
+      hasGroup
+        ? language === "ja"
+          ? "選択したグループクラスは参加者全員分がキャンセルされます。よろしいですか？"
+          : "This cancels selected group classes for everyone attending. Continue?"
+        : CONFIRM_CLASS_CANCELLATION[language],
+    );
     if (!confirmed) return setIsCancelingModalOpen(false);
 
     const classesToCancel = selectedClasses.map(

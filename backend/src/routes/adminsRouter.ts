@@ -1,5 +1,20 @@
+import {
+  changeProgramSlotsController,
+  getProgramSlotsController,
+} from "../controllers/instructorProgramController";
+import {
+  ProgramSlotChangeRequest,
+  ProgramSlotChangeResponse,
+  ProgramSlotsResponse,
+} from "../../../shared/schemas/programSlots";
 import { listClassChangeHistory } from "../services/classChangeHistoryService";
 import express, { RequestHandler } from "express";
+import { z } from "zod";
+import {
+  adjustMakeupCredits,
+  getMakeupCreditHistory,
+  MAX_MAKEUP_CREDITS,
+} from "../services/makeupCreditsService";
 import {
   registerAdminController,
   registerInstructorController,
@@ -1152,7 +1167,44 @@ const incrementalInstructorImportConfig = {
   ),
 } as const;
 
+const getProgramSlotsConfig = {
+  method: "get" as const,
+  middleware: [verifyAuthentication(AUTH_ROLES.A)] as RequestHandler[],
+  handler: getProgramSlotsController,
+  openapi: {
+    summary: "List weekly ALA and Club schedules",
+    description: "List active weekly program schedules and active instructors",
+    responses: {
+      200: { description: "Program slots", schema: ProgramSlotsResponse },
+    },
+  },
+} as const;
+
+const changeProgramSlotsConfig = {
+  method: "post" as const,
+  middleware: [verifyAuthentication(AUTH_ROLES.A)] as RequestHandler[],
+  bodySchema: ProgramSlotChangeRequest,
+  handler: changeProgramSlotsController,
+  openapi: {
+    summary: "Atomically create or end a weekly program schedule",
+    description:
+      "Register or delete a weekly rule, preserving past occurrences",
+    responses: {
+      200: {
+        description: "Changed program slots",
+        schema: ProgramSlotChangeResponse,
+      },
+      400: {
+        description: "Invalid dates or instructor",
+        schema: MessageErrorResponse,
+      },
+      409: { description: "Schedule conflict", schema: MessageErrorResponse },
+    },
+  },
+} as const;
+
 const validatedRouteConfigs = {
+  "/program-slots": [getProgramSlotsConfig, changeProgramSlotsConfig],
   "/:id": [updateAdminConfig],
   "/admin-list": [getAllAdminsConfig],
   "/admin-list/:id": [deleteAdminConfig, getAdminConfig],
@@ -1190,7 +1242,69 @@ const validatedRouteConfigs = {
   "/subscription-list": [getAllSubscriptionsConfig],
 } as const;
 
+const makeupAdjustmentSchema = z
+  .object({
+    quantity: z
+      .number()
+      .int()
+      .min(-MAX_MAKEUP_CREDITS)
+      .max(MAX_MAKEUP_CREDITS)
+      .refine((value) => value !== 0),
+    note: z.string().trim().min(1).max(200),
+    requestId: z.uuid(),
+    expiryDate: z.iso.date().optional(),
+    grantId: z.number().int().positive().max(MAX_MAKEUP_CREDITS).optional(),
+  })
+  .refine(({ grantId, quantity }) =>
+    grantId === undefined ? quantity === 1 : quantity < 0,
+  );
+
 export const adminsRouter = express.Router();
+adminsRouter.get(
+  "/customer-list/:id/makeup-credits",
+  verifyAuthentication(AUTH_ROLES.A),
+  async (req, res) => {
+    const customerId = CustomerIdParams.safeParse(req.params);
+    if (!customerId.success) return res.sendStatus(400);
+    try {
+      const credits = await getMakeupCreditHistory(customerId.data.id);
+      return credits ? res.json(credits) : res.sendStatus(404);
+    } catch (error) {
+      console.error("Error reading makeup credit history", error);
+      return res.sendStatus(500);
+    }
+  },
+);
+adminsRouter.post(
+  "/customer-list/:id/makeup-credits",
+  verifyAuthentication(AUTH_ROLES.A),
+  async (req: express.Request & { user?: { id: string } }, res) => {
+    const customerId = CustomerIdParams.safeParse(req.params);
+    const adjustment = makeupAdjustmentSchema.safeParse(req.body);
+    if (!customerId.success || !adjustment.success || !req.user)
+      return res.sendStatus(400);
+    try {
+      const { quantity, note, requestId, grantId, expiryDate } =
+        adjustment.data;
+      const result = await adjustMakeupCredits(
+        customerId.data.id,
+        Number(req.user.id),
+        quantity,
+        note,
+        requestId,
+        grantId,
+        expiryDate,
+      );
+      if (result === "missing") return res.sendStatus(404);
+      if (result === "invalid" || result === "conflict")
+        return res.status(409).json({ errorType: result });
+      return res.json(await getMakeupCreditHistory(customerId.data.id));
+    } catch (error) {
+      console.error("Error adjusting makeup credits", error);
+      return res.sendStatus(500);
+    }
+  },
+);
 adminsRouter.get(
   "/class-change-history",
   verifyAuthentication(["admin"]),

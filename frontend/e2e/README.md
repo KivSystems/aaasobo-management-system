@@ -1,7 +1,7 @@
 # Critical workflow E2E
 
 The suite always generates and imports the same deterministic fixture: 10
-instructors, 100 customers, 120 children, multiple plans, three months of
+instructors, 100 customers, 200 children, weekly and pilot twice-monthly plans, group classes, imported makeup balances, Club/ALA slots, three months of
 history, and seven months of future classes. Mutations are performed through
 the UI; API reads are used only to verify persisted outcomes.
 

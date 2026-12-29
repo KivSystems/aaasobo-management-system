@@ -44,7 +44,7 @@ async function authorizeSubscription(
     res.sendStatus(403);
     return false;
   }
-  return true;
+  return target;
 }
 
 function handleRegularClassError(error: unknown, res: Response): Response {
@@ -54,12 +54,14 @@ function handleRegularClassError(error: unknown, res: Response): Response {
   if (err.message === "Schedule changed. Review the preview again.")
     return res.status(409).json({ message: err.message });
   const businessLogicErrors = [
+    "Select at least one child from each participating household",
     "Instructor is not available at the requested time slot",
     "Instructor schedule not found",
     "Only Asia/Tokyo timezone is supported",
     "Regular class already exists at this time slot",
     "Start date must be at least one week from today",
     "Subscription no longer accepts regular classes",
+    "Group regular classes require staff coordination",
     "Regular class cannot start before subscription",
     "Regular class change cannot precede its start date",
   ];
@@ -96,11 +98,16 @@ export const getRegularClassesBySubscriptionIdController = async (
   res: Response,
 ) => {
   try {
-    if (!(await authorizeSubscription(req, res, req.query.subscriptionId)))
-      return;
+    const subscription = await authorizeSubscription(
+      req,
+      res,
+      req.query.subscriptionId,
+    );
+    if (!subscription) return;
     const recurringClasses = await getRegularClassesBySubscriptionId(
       req.query.subscriptionId,
       req.query.status,
+      subscription.customerId,
     );
 
     res.json({ recurringClasses });
@@ -116,10 +123,15 @@ export const getRecurringClassesHistoryCountController = async (
   res: Response,
 ) => {
   try {
-    if (!(await authorizeSubscription(req, res, req.query.subscriptionId)))
-      return;
+    const subscription = await authorizeSubscription(
+      req,
+      res,
+      req.query.subscriptionId,
+    );
+    if (!subscription) return;
     const count = await getRecurringClassesHistoryCountBySubscriptionId(
       req.query.subscriptionId,
+      subscription.customerId,
     );
     res.status(200).json({ count });
   } catch (error) {
@@ -185,7 +197,15 @@ export const getRegularClassByIdController = async (
     if (recurringClass.subscriptionId === null) return res.sendStatus(404);
     if (!(await authorizeSubscription(req, res, recurringClass.subscriptionId)))
       return;
-    res.status(200).json(recurringClass);
+    res.status(200).json({
+      ...recurringClass,
+      recurringClassAttendance:
+        req.user?.userType === "customer"
+          ? recurringClass.recurringClassAttendance.filter(
+              ({ children }) => children.customerId === Number(req.user?.id),
+            )
+          : recurringClass.recurringClassAttendance,
+    });
   } catch (error) {
     const err =
       error instanceof Error ? error : new Error("An unknown error occurred");

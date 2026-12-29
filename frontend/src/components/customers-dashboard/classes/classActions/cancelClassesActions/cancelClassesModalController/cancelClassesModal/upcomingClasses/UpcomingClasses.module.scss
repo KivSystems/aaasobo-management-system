@@ -55,6 +55,12 @@
   }
 }
 
+.groupLabel {
+  color: $blue-primary;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
 .details {
   display: contents;
 }

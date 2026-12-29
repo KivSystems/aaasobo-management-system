@@ -294,6 +294,15 @@ export const InstructorAvailableSlotsQuery = z
     "Start date must be before end date",
   );
 
+export const InstructorCalendarSlotsQuery =
+  InstructorAvailableSlotsQuery.safeExtend({
+    includeCanceled: z.enum(["true", "false"]).optional(),
+  });
+
+export type InstructorCalendarSlotsQuery = z.infer<
+  typeof InstructorCalendarSlotsQuery
+>;
+
 // Simple slot for individual instructor queries
 export const InstructorSlotTime = z.object({
   dateTime: z.string().describe("ISO datetime string for the available slot"),
@@ -341,7 +350,9 @@ export const InstructorCalendarSlotType = z.enum([
   "rebooked",
   "completed",
   "canceledByInstructor",
+  "canceledByAdmin",
   "absence",
+  "program",
 ]);
 
 export const InstructorCalendarSlot = z.object({
@@ -350,6 +361,10 @@ export const InstructorCalendarSlot = z.object({
   title: z.string().describe("Slot title"),
   color: z.string().describe("Slot color code"),
   slotType: InstructorCalendarSlotType.describe("Slot status"),
+  program: z
+    .enum(["CLUB", "ALA"])
+    .optional()
+    .describe("Program type for a program slot"),
   classId: z.number().int().positive().optional().describe("Class ID"),
   allDay: z.boolean().optional().describe("Whether this is an all-day event"),
 });

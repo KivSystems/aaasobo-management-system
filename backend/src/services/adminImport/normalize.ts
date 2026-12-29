@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import JSZip from "jszip";
 import { EnglishBackground } from "../../types";
+import { appendMonthlyReservations } from "./monthlyReservations";
 
 type CsvRow = string[];
 
@@ -13,6 +14,7 @@ export type NormalizedFileName =
   | "instructor_fees.csv"
   | "instructor_schedules.csv"
   | "instructor_absences.csv"
+  | "instructor_program_schedules.csv"
   | "events.csv"
   | "schedules.csv"
   | "system_status.csv"
@@ -75,6 +77,7 @@ interface PlanRow {
   name: string;
   description: string;
   weekly_class_times: string;
+  twice_monthly?: string;
   english_background: string;
   termination_at: string;
 }
@@ -154,6 +157,7 @@ interface RecurringClassRow {
   instructor_ref: string;
   start_at: string;
   end_at: string;
+  is_group: string;
 }
 
 interface RecurringClassAttendanceRow {
@@ -185,6 +189,7 @@ export const NORMALIZED_HEADERS = {
     "weekly_class_times",
     "english_background",
     "termination_at",
+    "twice_monthly",
   ],
   "customers.csv": [
     "customer_ref",
@@ -250,6 +255,14 @@ export const NORMALIZED_HEADERS = {
     "start_time",
   ],
   "instructor_absences.csv": ["instructor_ref", "absent_at"],
+  "instructor_program_schedules.csv": [
+    "instructor_ref",
+    "program",
+    "weekday",
+    "start_time",
+    "effective_from",
+    "name",
+  ],
   "events.csv": ["event_ref", "name", "color"],
   "schedules.csv": ["schedule_ref", "date", "event_ref"],
   "system_status.csv": ["status"],
@@ -259,6 +272,7 @@ export const NORMALIZED_HEADERS = {
     "instructor_ref",
     "start_at",
     "end_at",
+    "is_group",
   ],
   "recurring_class_attendance.csv": ["recurring_class_ref", "child_ref"],
   "classes.csv": [
@@ -276,9 +290,13 @@ export const NORMALIZED_HEADERS = {
   "class_attendance.csv": ["class_ref", "child_ref"],
 } as const satisfies Record<NormalizedFileName, readonly string[]>;
 
-export const MANDATORY_NORMALIZED_FILES = Object.keys(
+export const NORMALIZED_FILES = Object.keys(
   NORMALIZED_HEADERS,
 ) as NormalizedFileName[];
+// Earlier packages without any program rows remain valid; new packages always emit this file.
+export const MANDATORY_NORMALIZED_FILES = NORMALIZED_FILES.filter(
+  (file) => file !== "instructor_program_schedules.csv",
+);
 
 const DEFAULT_BUSINESS_EVENTS = [
   {
@@ -514,6 +532,17 @@ function normalizePlanPrice(planName: string): string {
 }
 
 function buildPlanFromRaw(planRef: string, planName: string): PlanRow {
+  if (/月\s*2\s*回/.test(planName.normalize("NFKC"))) {
+    return {
+      plan_ref: planRef,
+      name: "月1,880円プラン / 1,880 yen/month Plan",
+      description: "Two 25-minute classes per month",
+      weekly_class_times: "1",
+      twice_monthly: "true",
+      english_background: "0",
+      termination_at: "",
+    };
+  }
   const defaultPlan = DEFAULT_PLAN_DEFINITIONS.find((plan) =>
     normalizePlanPrice(planName).includes(plan.price),
   );
@@ -881,6 +910,7 @@ function toRecordSet(
                 row.startTime,
               ),
               end_at: options.recurringClasses.endAt ?? "",
+              is_group: "",
             });
             recurringClassAttendance.push(
               ...rowChildren.map((child) => ({
@@ -1024,6 +1054,15 @@ export function normalizeRawScheduleCsvToPackage(
   const parsed = parseCsv(rawCsvContent);
   const rawRows = buildRawRows(parsed);
   const mapped = toRecordSet(rawRows, options);
+  const reservationRows: Parameters<typeof appendMonthlyReservations>[0] = {
+    ...mapped,
+    instructorAbsences: [],
+    events: DEFAULT_BUSINESS_EVENTS,
+    schedules: [],
+    classes: [],
+    classAttendance: [],
+  };
+  appendMonthlyReservations(reservationRows, new Date());
 
   const files: NormalizedFileMap = {
     "plans.csv": rowsToCsvWithHeaders("plans.csv", mapped.plans),
@@ -1049,6 +1088,10 @@ export function normalizeRawScheduleCsvToPackage(
       "instructor_absences.csv",
       [],
     ),
+    "instructor_program_schedules.csv": rowsToCsvWithHeaders(
+      "instructor_program_schedules.csv",
+      [],
+    ),
     "events.csv": rowsToCsvWithHeaders("events.csv", DEFAULT_BUSINESS_EVENTS),
     "schedules.csv": rowsToCsvWithHeaders("schedules.csv", []),
     "system_status.csv": rowsToCsvWithHeaders("system_status.csv", [
@@ -1062,8 +1105,11 @@ export function normalizeRawScheduleCsvToPackage(
       "recurring_class_attendance.csv",
       mapped.recurringClassAttendance,
     ),
-    "classes.csv": rowsToCsvWithHeaders("classes.csv", []),
-    "class_attendance.csv": rowsToCsvWithHeaders("class_attendance.csv", []),
+    "classes.csv": rowsToCsvWithHeaders("classes.csv", reservationRows.classes),
+    "class_attendance.csv": rowsToCsvWithHeaders(
+      "class_attendance.csv",
+      reservationRows.classAttendance,
+    ),
   };
 
   const normalizedRowsByFile: Record<NormalizedFileName, number> = {
@@ -1075,13 +1121,14 @@ export function normalizeRawScheduleCsvToPackage(
     "instructor_fees.csv": mapped.instructorFees.length,
     "instructor_schedules.csv": mapped.instructorSchedules.length,
     "instructor_absences.csv": 0,
+    "instructor_program_schedules.csv": 0,
     "events.csv": DEFAULT_BUSINESS_EVENTS.length,
     "schedules.csv": 0,
     "system_status.csv": 1,
     "recurring_classes.csv": mapped.recurringClasses.length,
     "recurring_class_attendance.csv": mapped.recurringClassAttendance.length,
-    "classes.csv": 0,
-    "class_attendance.csv": 0,
+    "classes.csv": reservationRows.classes.length,
+    "class_attendance.csv": reservationRows.classAttendance.length,
   };
 
   return {

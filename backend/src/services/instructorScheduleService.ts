@@ -1,3 +1,5 @@
+import { getProgramOccurrences } from "./programScheduleOccurrences";
+import type { InstructorCalendarSlot } from "../../../shared/schemas/instructors";
 import { loadRecurringClassConflictChecker } from "./recurringClassConflictService";
 import { prisma } from "../../prisma/prismaClient";
 import { Prisma, Status } from "@prisma/client";
@@ -199,7 +201,7 @@ export const createInstructorSchedule = async (data: {
           ),
         );
 
-        for (const lockedSlotDateTimeIso of lockedSlotDateTimes) {
+        for (const lockedSlotDateTimeIso of lockedSlotDateTimes.sort()) {
           const lockedSlotDateTime = new Date(lockedSlotDateTimeIso);
           const now = new Date();
           const lockKey = `instructor:${instructorId}:${lockedSlotDateTime.toISOString()}`;
@@ -233,6 +235,10 @@ export const createInstructorSchedule = async (data: {
               id: true,
               startAt: true,
               endAt: true,
+              isGroup: true,
+              subscription: {
+                select: { plan: { select: { twiceMonthly: true } } },
+              },
             },
           });
 
@@ -261,12 +267,63 @@ export const createInstructorSchedule = async (data: {
               });
               terminatedRecurringClassIds.add(recurringClass.id);
 
-              await tx.class.deleteMany({
+              const twiceMonthly =
+                recurringClass.subscription?.plan.twiceMonthly;
+              if (!recurringClass.isGroup && !twiceMonthly) {
+                await tx.class.deleteMany({
+                  where: {
+                    recurringClassId: recurringClass.id,
+                    dateTime: { gt: removedSlotDateTime },
+                  },
+                });
+                continue;
+              }
+
+              const futureClasses = await tx.class.findMany({
                 where: {
                   recurringClassId: recurringClass.id,
-                  dateTime: { gt: removedSlotDateTime },
+                  instructorId,
+                  dateTime: { gte: removedSlotDateTime },
+                  status: { in: ["booked", "rebooked", "reservedMonthly"] },
                 },
+                select: { id: true, dateTime: true, status: true },
+                orderBy: { dateTime: "asc" },
               });
+              for (const item of futureClasses) {
+                if (
+                  !item.dateTime ||
+                  !matchesRecurringSlotInJst(
+                    item.dateTime,
+                    removedSlot.weekday,
+                    removedSlot.startTime,
+                  )
+                )
+                  continue;
+
+                const key = `instructor:${instructorId}:${item.dateTime.toISOString()}`;
+                await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+                if (twiceMonthly) {
+                  const removed = await tx.class.deleteMany({
+                    where: { id: item.id, status: "reservedMonthly" },
+                  });
+                  if (removed.count) continue;
+                }
+
+                const now = new Date();
+                const canceled = await tx.class.updateMany({
+                  where: {
+                    id: item.id,
+                    status: { in: ["booked", "rebooked"] },
+                  },
+                  data: {
+                    status: "canceledByInstructor",
+                    canceledAt: now,
+                    rebookableUntil: nHoursLater(180 * 24, item.dateTime),
+                    updatedAt: now,
+                  },
+                });
+                canceledClassCount += canceled.count;
+              }
             }
           }
         }
@@ -375,6 +432,7 @@ export const getInstructorAvailableSlots = async (
       const hasConflict = await loadRecurringClassConflictChecker(
         db,
         instructorId,
+        jst(startDate),
       );
       return availableSlots.filter((slot) => {
         const occurrence = new Date(slot.dateTime);
@@ -398,14 +456,15 @@ export const getInstructorCalendarSlots = async (
   startDate: string,
   endDate: string,
   timezone: string,
+  includeCanceled = false,
 ): Promise<InstructorCalendarSlot[]> => {
   try {
     if (timezone !== "Asia/Tokyo") {
       throw new Error("Only Asia/Tokyo timezone is supported");
     }
 
-    const [schedules, absences, classes, businessSchedules] = await Promise.all(
-      [
+    const [schedules, absences, programSlots, classes, businessSchedules] =
+      await Promise.all([
         prisma.instructorSchedule.findMany({
           where: {
             instructorId,
@@ -427,6 +486,9 @@ export const getInstructorCalendarSlots = async (
             absentAt: { gte: jst(startDate), lt: jst(endDate) },
           },
         }),
+        getProgramOccurrences(prisma, jst(startDate), jst(endDate), [
+          instructorId,
+        ]),
         prisma.class.findMany({
           where: {
             instructorId,
@@ -435,7 +497,15 @@ export const getInstructorCalendarSlots = async (
               lt: jst(endDate),
             },
             status: {
-              in: ["booked", "rebooked", "completed"],
+              in: [
+                "booked",
+                "rebooked",
+                "completed",
+                "reservedMonthly",
+                ...(includeCanceled
+                  ? (["canceledByInstructor", "canceledByAdmin"] as const)
+                  : []),
+              ],
             },
           },
           include: {
@@ -464,8 +534,7 @@ export const getInstructorCalendarSlots = async (
             date: "asc",
           },
         }),
-      ],
-    );
+      ]);
 
     const noClassBusinessDateKeys = new Set(
       businessSchedules
@@ -477,12 +546,18 @@ export const getInstructorCalendarSlots = async (
         .map((schedule) => extractDate(schedule.date)),
     );
 
-    const occupiedDateTimes = new Set<string>();
+    const occupiedDateTimes = new Set(
+      programSlots.map((slot) => slot.dateTime.toISOString()),
+    );
     for (const absence of absences) {
       occupiedDateTimes.add(absence.absentAt.toISOString());
     }
     for (const classItem of classes) {
-      if (classItem.dateTime) {
+      if (
+        classItem.dateTime &&
+        classItem.status !== "canceledByInstructor" &&
+        classItem.status !== "canceledByAdmin"
+      ) {
         occupiedDateTimes.add(classItem.dateTime.toISOString());
       }
     }
@@ -512,6 +587,37 @@ export const getInstructorCalendarSlots = async (
         slotType: "open" as const,
       }));
 
+    const absenceTimes = new Set(
+      absences.map((absence) => absence.absentAt.toISOString()),
+    );
+    const programCalendarSlots = programSlots
+      .filter(
+        (slot) =>
+          !absenceTimes.has(slot.dateTime.toISOString()) &&
+          !noClassBusinessDateKeys.has(toJstDateKey(slot.dateTime)),
+      )
+      .map((slot) => {
+        const prefix = slot.program === "CLUB" ? "CA" : "ALA";
+        const name = slot.name?.trim() ?? "";
+        // Source spreadsheet labels may prefix CA/ALA with decorative squares.
+        // Remove those only for display, without altering the stored name.
+        const unmarkedName = name.replace(/^[■\s]+/u, "");
+        const hasPrefix = unmarkedName.split(/\s+/, 1)[0] === prefix;
+        const title = !name
+          ? prefix
+          : hasPrefix
+            ? unmarkedName
+            : prefix + " " + name;
+        return {
+          start: slot.dateTime.toISOString(),
+          end: new Date(slot.dateTime.getTime() + 25 * 60000).toISOString(),
+          title,
+          color: slot.program === "CLUB" ? "#804506" : "#583D78",
+          program: slot.program,
+          slotType: "program" as const,
+        };
+      });
+
     const businessEventSlots = businessSchedules.map((schedule) => {
       const dateKey = extractDate(schedule.date);
 
@@ -534,16 +640,28 @@ export const getInstructorCalendarSlots = async (
     }));
 
     const statusColorMap: Record<
-      Extract<Status, "booked" | "rebooked" | "completed">,
+      Extract<
+        Status,
+        | "booked"
+        | "rebooked"
+        | "completed"
+        | "canceledByInstructor"
+        | "canceledByAdmin"
+      >,
       string
     > = {
       booked: UPCOMING_CLASS_COLOR,
       rebooked: UPCOMING_CLASS_COLOR,
       completed: COMPLETED_CLASS_COLOR,
+      canceledByInstructor: CANCELED_CLASS_COLOR,
+      canceledByAdmin: CANCELED_CLASS_COLOR,
     };
 
     const classSlots = classes
-      .filter((classItem) => classItem.dateTime !== null)
+      .filter(
+        (classItem) =>
+          classItem.dateTime !== null && classItem.status !== "reservedMonthly",
+      )
       .map((classItem) => {
         return {
           start: classItem.dateTime!.toISOString(),
@@ -556,7 +674,7 @@ export const getInstructorCalendarSlots = async (
               .join(", ") || "Class",
           color:
             statusColorMap[classItem.status as keyof typeof statusColorMap],
-          slotType: classItem.status as "booked" | "rebooked" | "completed",
+          slotType: classItem.status as keyof typeof statusColorMap,
           classId: classItem.id,
         };
       });
@@ -566,6 +684,7 @@ export const getInstructorCalendarSlots = async (
       ...openSlots,
       ...classSlots,
       ...absenceSlots,
+      ...programCalendarSlots,
     ].sort((a, b) => a.start.localeCompare(b.start));
   } catch (error) {
     console.error("Database Error:", error);
@@ -691,23 +810,6 @@ interface AvailableSlot {
   dateTime: string;
 }
 
-interface InstructorCalendarSlot {
-  start: string;
-  end: string;
-  title: string;
-  color: string;
-  slotType:
-    | "businessEvent"
-    | "open"
-    | "booked"
-    | "rebooked"
-    | "completed"
-    | "canceledByInstructor"
-    | "absence";
-  classId?: number;
-  allDay?: boolean;
-}
-
 // Extract time string (HH:MM) from DateTime
 const extractTime = (dateTime: Date): string => {
   return dateTime.toISOString().substring(11, 16);
@@ -750,41 +852,43 @@ const getSlotConstraints = async (
   const start = new Date(startDate);
   const end = new Date(endDate);
 
-  const [schedules, absences, completedClasses] = await Promise.all([
-    db.instructorSchedule.findMany({
-      where: {
-        instructorId,
-        timezone: "Asia/Tokyo",
-        // Interval overlap: Two intervals [effectiveFrom, effectiveTo) and [start, end) overlap when:
-        // max(effectiveFrom, start) < min(effectiveTo, end)
-        // This simplifies to: effectiveFrom < end AND effectiveTo > start
-        // Since effectiveTo can be NULL (infinite), we use OR condition:
-        effectiveFrom: { lt: end },
-        OR: [{ effectiveTo: null }, { effectiveTo: { gt: start } }],
-      },
-      include: {
-        slots: { orderBy: [{ weekday: "asc" }, { startTime: "asc" }] },
-      },
-      orderBy: { effectiveFrom: "asc" },
-    }),
-    db.instructorAbsence.findMany({
-      where: {
-        instructorId,
-        absentAt: { gte: jst(startDate), lt: jst(endDate) },
-      },
-    }),
-    db.class.findMany({
-      where: {
-        instructorId,
-        dateTime: {
-          gte: jst(startDate),
-          lt: jst(endDate),
+  const [schedules, absences, programSlots, completedClasses] =
+    await Promise.all([
+      db.instructorSchedule.findMany({
+        where: {
+          instructorId,
+          timezone: "Asia/Tokyo",
+          // Interval overlap: Two intervals [effectiveFrom, effectiveTo) and [start, end) overlap when:
+          // max(effectiveFrom, start) < min(effectiveTo, end)
+          // This simplifies to: effectiveFrom < end AND effectiveTo > start
+          // Since effectiveTo can be NULL (infinite), we use OR condition:
+          effectiveFrom: { lt: end },
+          OR: [{ effectiveTo: null }, { effectiveTo: { gt: start } }],
         },
-        status: "completed",
-      },
-      select: { instructorId: true, dateTime: true },
-    }),
-  ]);
+        include: {
+          slots: { orderBy: [{ weekday: "asc" }, { startTime: "asc" }] },
+        },
+        orderBy: { effectiveFrom: "asc" },
+      }),
+      db.instructorAbsence.findMany({
+        where: {
+          instructorId,
+          absentAt: { gte: jst(startDate), lt: jst(endDate) },
+        },
+      }),
+      getProgramOccurrences(db, jst(startDate), jst(endDate), [instructorId]),
+      db.class.findMany({
+        where: {
+          instructorId,
+          dateTime: {
+            gte: jst(startDate),
+            lt: jst(endDate),
+          },
+          status: "completed",
+        },
+        select: { instructorId: true, dateTime: true },
+      }),
+    ]);
 
   const bookings = excludeBookedSlots
     ? await db.class.findMany({
@@ -794,7 +898,7 @@ const getSlotConstraints = async (
             gte: jst(startDate),
             lt: jst(endDate),
           },
-          status: { in: ["booked", "rebooked"] },
+          status: { in: ["booked", "rebooked", "reservedMonthly"] },
         },
         select: { instructorId: true, dateTime: true },
       })
@@ -822,6 +926,9 @@ const getSlotConstraints = async (
 
   const excludeSlots = new Set([
     ...absenceSet,
+    ...programSlots.map(
+      (slot) => `${instructorId}-${slot.dateTime.toISOString()}`,
+    ),
     ...completedClassSet,
     ...bookingSet,
   ]);
@@ -837,7 +944,7 @@ const getAllInstructorsConstraints = async (
   startDate: string,
   endDate: string,
 ): Promise<AllInstructorsConstraints> => {
-  const [schedules, absences, bookings] = await Promise.all([
+  const [schedules, programSlots, absences, bookings] = await Promise.all([
     prisma.instructorSchedule.findMany({
       where: {
         timezone: "Asia/Tokyo",
@@ -853,6 +960,7 @@ const getAllInstructorsConstraints = async (
       },
       orderBy: { effectiveFrom: "asc" },
     }),
+    getProgramOccurrences(prisma, jst(startDate), jst(endDate)),
     prisma.instructorAbsence.findMany({
       where: {
         absentAt: {
@@ -867,7 +975,7 @@ const getAllInstructorsConstraints = async (
           gte: jst(startDate),
           lt: jst(endDate),
         },
-        status: { in: ["booked", "rebooked"] },
+        status: { in: ["booked", "rebooked", "reservedMonthly"] },
       },
       select: {
         instructorId: true,
@@ -887,7 +995,13 @@ const getAllInstructorsConstraints = async (
     ),
   );
 
-  const excludeSlots = new Set([...absentDateTimes, ...bookedDateTimes]);
+  const excludeSlots = new Set([
+    ...absentDateTimes,
+    ...bookedDateTimes,
+    ...programSlots.map(
+      (slot) => `${slot.instructorId}-${slot.dateTime.toISOString()}`,
+    ),
+  ]);
 
   // Group schedules by instructor ID
   const schedulesByInstructor = new Map<number, InstructorSchedule[]>();
@@ -906,7 +1020,7 @@ const getInstructorsConstraintsByType = async (
   endDate: string,
   englishBackground: EnglishBackground[],
 ): Promise<AllInstructorsConstraints> => {
-  const [schedules, absences, bookings] = await Promise.all([
+  const [schedules, programSlots, absences, bookings] = await Promise.all([
     prisma.instructorSchedule.findMany({
       where: {
         timezone: "Asia/Tokyo",
@@ -923,6 +1037,7 @@ const getInstructorsConstraintsByType = async (
       },
       orderBy: { effectiveFrom: "asc" },
     }),
+    getProgramOccurrences(prisma, jst(startDate), jst(endDate)),
     prisma.instructorAbsence.findMany({
       where: {
         absentAt: {
@@ -937,7 +1052,7 @@ const getInstructorsConstraintsByType = async (
           gte: jst(startDate),
           lt: jst(endDate),
         },
-        status: { in: ["booked", "rebooked"] },
+        status: { in: ["booked", "rebooked", "reservedMonthly"] },
       },
       select: {
         instructorId: true,
@@ -957,7 +1072,13 @@ const getInstructorsConstraintsByType = async (
     ),
   );
 
-  const excludeSlots = new Set([...absentDateTimes, ...bookedDateTimes]);
+  const excludeSlots = new Set([
+    ...absentDateTimes,
+    ...bookedDateTimes,
+    ...programSlots.map(
+      (slot) => `${slot.instructorId}-${slot.dateTime.toISOString()}`,
+    ),
+  ]);
 
   // Group schedules by instructor ID
   const schedulesByInstructor = new Map<number, InstructorSchedule[]>();

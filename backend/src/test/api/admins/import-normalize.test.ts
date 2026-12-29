@@ -3,6 +3,7 @@ import request from "supertest";
 import JSZip from "jszip";
 import { Prisma } from "@prisma/client";
 import { server } from "../../../server";
+import { appendMonthlyReservations } from "../../../services/adminImport/monthlyReservations";
 import { generateNormalizedImportFixture } from "../../../seed/generateNormalizedImportFixture";
 import { validateNormalizedImportFiles } from "../../../services/adminImport";
 import {
@@ -62,6 +63,8 @@ function buildMinimalNormalizedFiles() {
     "instructor_schedules.csv":
       "instructor_ref,effective_from,effective_to,timezone,weekday,start_time\nIN0001,2025-01-01,2025-12-31,Asia/Tokyo,1,09:00\n",
     "instructor_absences.csv": "instructor_ref,absent_at\n",
+    "instructor_program_schedules.csv":
+      "instructor_ref,program,weekday,start_time,effective_from,name\n",
     "events.csv": "event_ref,name,color\nEV0001,Regular,#00AAFF\n",
     "schedules.csv": "schedule_ref,date,event_ref\nSD0001,2025-01-06,EV0001\n",
     "system_status.csv": "status\nRunning\n",
@@ -178,6 +181,7 @@ describe("POST /admins/import/normalize", () => {
       "events.csv",
       "instructor_absences.csv",
       "instructor_fees.csv",
+      "instructor_program_schedules.csv",
       "instructor_schedules.csv",
       "instructors.csv",
       "plans.csv",
@@ -220,7 +224,9 @@ describe("POST /admins/import/normalize", () => {
     const plansCsv = response.body.files["plans.csv"] as string;
     expect(plansCsv).toContain("plan_ref,name,description,weekly_class_times");
     expect(plansCsv).toContain("1980円（週1回25分）");
-    expect(plansCsv).toContain("1480円（月2回25分）");
+    expect(plansCsv).toContain(
+      '"月1,880円プラン / 1,880 yen/month Plan",Two 25-minute classes per month,1,0,,true',
+    );
 
     const subscriptionsCsv = response.body.files["subscriptions.csv"] as string;
     expect(subscriptionsCsv).toContain(
@@ -279,6 +285,7 @@ describe("POST /admins/import/normalize", () => {
       "events.csv",
       "instructor_absences.csv",
       "instructor_fees.csv",
+      "instructor_program_schedules.csv",
       "instructor_schedules.csv",
       "instructors.csv",
       "plans.csv",
@@ -291,7 +298,7 @@ describe("POST /admins/import/normalize", () => {
 
     const plansCsv = await zip.file("plans.csv")!.async("string");
     expect(plansCsv).toBe(
-      "plan_ref,name,description,weekly_class_times,english_background,termination_at",
+      "plan_ref,name,description,weekly_class_times,english_background,termination_at,twice_monthly",
     );
   });
 
@@ -341,6 +348,105 @@ describe("POST /admins/import/normalize", () => {
 });
 
 describe("POST /admins/import/execute", () => {
+  it("imports weekly program schedules separately from instructor absences and rejects dated legacy program rows", async () => {
+    const files = buildMinimalNormalizedFiles();
+    files["instructor_program_schedules.csv"] +=
+      "IN0001,CLUB,1,09:30,2025-01-01,Arts and Crafts\nIN0001,ALA,3,09:00,2025-01-01,Story Time\n";
+    files["instructor_absences.csv"] += "IN0001,2025-01-13T09:30:00+09:00\n";
+    await executeNormalizedImportFiles(files);
+    expect(
+      await prisma.instructorProgramSchedule.findMany({
+        select: {
+          program: true,
+          name: true,
+          weekday: true,
+          startTime: true,
+          effectiveFrom: true,
+        },
+        orderBy: { weekday: "asc" },
+      }),
+    ).toEqual([
+      {
+        program: "CLUB",
+        name: "Arts and Crafts",
+        weekday: 1,
+        startTime: new Date("1970-01-01T09:30:00Z"),
+        effectiveFrom: new Date("2025-01-01T00:00:00+09:00"),
+      },
+      {
+        program: "ALA",
+        name: "Story Time",
+        weekday: 3,
+        startTime: new Date("1970-01-01T09:00:00Z"),
+        effectiveFrom: new Date("2025-01-01T00:00:00+09:00"),
+      },
+    ]);
+    expect(await prisma.instructorProgramSlot.count()).toBe(0);
+    expect(await prisma.instructorAbsence.count()).toBe(1);
+
+    files["instructor_absences.csv"] =
+      "instructor_ref,absent_at,program\nIN0001,2025-01-13T09:30:00+09:00,CLUB\n";
+    expect(validateNormalizedImportFiles(files).issues).toContainEqual(
+      expect.objectContaining({
+        file: "instructor_absences.csv",
+        column: "program",
+        message: expect.stringContaining("instructor_program_schedules.csv"),
+      }),
+    );
+    const {
+      "instructor_program_schedules.csv": _newFile,
+      ...oldNoProgramFiles
+    } = buildMinimalNormalizedFiles();
+    expect(validateNormalizedImportFiles(oldNoProgramFiles).isValid).toBe(true);
+    const oldWeekly = {
+      ...oldNoProgramFiles,
+      "instructor_program_schedules.csv":
+        "instructor_ref,program,weekday,start_time,effective_from\nIN0001,CLUB,1,09:30,2025-01-01\n",
+    };
+    expect(validateNormalizedImportFiles(oldWeekly).isValid).toBe(true);
+    const unnamed = {
+      ...oldWeekly,
+      "instructor_program_schedules.csv":
+        "instructor_ref,program,weekday,start_time,effective_from,name\nIN0001,CLUB,1,09:30,2025-01-01,\n",
+    };
+    expect(validateNormalizedImportFiles(unnamed).issues).toContainEqual(
+      expect.objectContaining({
+        file: "instructor_program_schedules.csv",
+        column: "name",
+      }),
+    );
+  });
+
+  it("rejects overlapping weekly program schedules and existing or future ordinary classes", () => {
+    const files = buildMinimalNormalizedFiles();
+    files["instructor_program_schedules.csv"] +=
+      "IN0001,ALA,1,09:00,2025-01-01,Story Time\n";
+    const issues = validateNormalizedImportFiles(files).issues;
+    expect(issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          file: "classes.csv",
+          message: expect.stringContaining("Weekly program schedule"),
+        }),
+        expect.objectContaining({
+          file: "recurring_classes.csv",
+          message: expect.stringContaining("Weekly program schedule"),
+        }),
+      ]),
+    );
+    files["instructor_program_schedules.csv"] +=
+      "IN0001,CLUB,1,09:00,2025-02-01,Arts and Crafts\n";
+    expect(validateNormalizedImportFiles(files).issues).toContainEqual(
+      expect.objectContaining({
+        file: "instructor_program_schedules.csv",
+        message: expect.stringContaining("Duplicate"),
+      }),
+    );
+    files["instructor_program_schedules.csv"] =
+      "instructor_ref,program,weekday,start_time,effective_from,name\nIN0001,ALA,1,09:00,2026-01-01,Story Time\n";
+    expect(validateNormalizedImportFiles(files).isValid).toBe(true);
+  });
+
   it("defines a clean-import policy for every application table", () => {
     const categorizedTables = [
       ...IMPORT_RESET_TABLES,
@@ -835,6 +941,59 @@ describe("POST /admins/import/execute", () => {
     expect(generated.rows["instructor_schedules.csv"]).toHaveLength(150);
   });
 
+  it("generates an importable 500-household pilot fixture", async () => {
+    const { files, rows } = await generateNormalizedImportFixture({
+      from: "2099-01-01",
+      completedUntil: "2099-01-03",
+      to: "2099-02-07",
+      instructorCount: 50,
+      pilot: true,
+    });
+
+    expect(validateNormalizedImportFiles(files).issues).toEqual([]);
+    expect(rows["customers.csv"]).toHaveLength(500);
+    expect(rows["subscriptions.csv"]).toHaveLength(550);
+    const reservations = rows["classes.csv"].filter(
+      (row) => row.status === "reservedMonthly",
+    );
+    const monthlySubscriptions = rows["subscriptions.csv"].filter(
+      (row) => row.plan_ref === "PL0005",
+    );
+    expect(new Set(reservations.map((row) => row.subscription_ref))).toEqual(
+      new Set(monthlySubscriptions.map((row) => row.subscription_ref)),
+    );
+    expect(
+      reservations.every(
+        (row) =>
+          !row.rebookable_until &&
+          row.date_time >= "2099-01-03T15:00:00.000Z" &&
+          row.date_time < "2099-02-28T15:00:00.000Z",
+      ),
+    ).toBe(true);
+    const reservedRefs = new Set(reservations.map((row) => row.class_ref));
+    expect(
+      rows["class_attendance.csv"].filter((row) =>
+        reservedRefs.has(row.class_ref),
+      ),
+    ).toHaveLength(reservations.length * 2);
+
+    expect(
+      rows["recurring_classes.csv"].filter((row) => row.is_group === "true"),
+    ).toHaveLength(25);
+    expect(
+      rows["customers.csv"].filter((row) => row.makeup_credit_count === "2"),
+    ).toHaveLength(1);
+    expect(
+      rows["instructor_program_schedules.csv"].map(({ program, name }) => [
+        program,
+        name,
+      ]),
+    ).toEqual([
+      ["CLUB", "Arts and Crafts"],
+      ["ALA", "English Reading"],
+    ]);
+  });
+
   it("generates dense UI-review data with compatible plans and instructors", async () => {
     const generated = await generateNormalizedImportFixture({
       from: "2026-01-01",
@@ -1122,6 +1281,45 @@ describe("POST /admins/import/execute", () => {
   });
 });
 
+describe("makeup balances in replacement imports", () => {
+  it("adds one grant per credit from the optional customer balance column", async () => {
+    const files = buildMinimalNormalizedFiles();
+    files["customers.csv"] = files["customers.csv"]
+      .replace("has_seen_welcome", "has_seen_welcome,makeup_credit_count")
+      .replace(",false\n", ",false,3\n");
+
+    await executeNormalizedImportFiles(files);
+    const entry = await prisma.makeupCreditEntry.findFirstOrThrow({
+      include: { customer: true },
+    });
+    expect(entry).toMatchObject({
+      kind: "imported",
+      customer: { email: "customer.one@example.com" },
+    });
+    expect(entry.expiresAt!.getTime() - entry.createdAt.getTime()).toBe(
+      180 * 24 * 60 * 60 * 1000,
+    );
+
+    await executeNormalizedImportFiles(files);
+    expect(await prisma.makeupCreditEntry.count()).toBe(3);
+  });
+
+  it("rejects a negative imported balance", () => {
+    const files = buildMinimalNormalizedFiles();
+    files["customers.csv"] = files["customers.csv"]
+      .replace("has_seen_welcome", "has_seen_welcome,makeup_credit_count")
+      .replace(",false\n", ",false,-1\n");
+    expect(validateNormalizedImportFiles(files).issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          file: "customers.csv",
+          column: "makeup_credit_count",
+        }),
+      ]),
+    );
+  });
+});
+
 describe("instructor birthdays in replacement imports", () => {
   it.each(["02-29", "12-31"])(
     "stores only month/day from %s",
@@ -1166,4 +1364,166 @@ describe("instructor birthdays in replacement imports", () => {
       ).not.toBeNull();
     },
   );
+});
+
+describe("Monthly reservations import", () => {
+  it("generates remaining current and next month slots, respecting closures, program slots and existing bookings", () => {
+    const rows: Parameters<typeof appendMonthlyReservations>[0] = {
+      plans: [{ plan_ref: "PL0001", name: "月2回" }],
+      subscriptions: [
+        {
+          subscription_ref: "SU0001",
+          plan_ref: "PL0001",
+          customer_ref: "CU0001",
+          start_at: "2026-12-01T00:00:00+09:00",
+          end_at: "",
+        },
+      ],
+      recurringClasses: [
+        {
+          recurring_class_ref: "RC0001",
+          subscription_ref: "SU0001",
+          instructor_ref: "IN0001",
+          start_at: "2026-12-07T09:00:00+09:00",
+          end_at: "",
+        },
+      ],
+      recurringClassAttendance: [
+        { recurring_class_ref: "RC0001", child_ref: "CH0001" },
+      ],
+      instructorSchedules: [
+        {
+          instructor_ref: "IN0001",
+          effective_from: "2026-12-01",
+          effective_to: "",
+          timezone: "Asia/Tokyo",
+          weekday: "1",
+          start_time: "09:00",
+        },
+      ],
+      instructorAbsences: [
+        { instructor_ref: "IN0001", absent_at: "2027-01-18T09:00:00+09:00" },
+      ],
+      events: [{ event_ref: "EV0001", name: "お休み / No Class" }],
+      schedules: [{ event_ref: "EV0001", date: "2027-01-11" }],
+      classes: [
+        {
+          class_ref: "CL0001",
+          customer_ref: "CU0002",
+          instructor_ref: "IN0001",
+          recurring_class_ref: "RC0002",
+          subscription_ref: "SU0002",
+          date_time: "2027-01-04T09:00:00+09:00",
+          status: "booked",
+          rebookable_until: "",
+          class_code: "existing",
+          is_free_trial: "false",
+        },
+      ],
+      classAttendance: [],
+    };
+    appendMonthlyReservations(rows, new Date("2026-12-28T00:00:00+09:00"));
+    expect(
+      rows.classes
+        .filter((c) => c.status === "reservedMonthly")
+        .map((c) => c.date_time),
+    ).toEqual(["2026-12-28T00:00:00.000Z", "2027-01-25T00:00:00.000Z"]);
+    expect(rows.classAttendance).toEqual([
+      { class_ref: "CL0002", child_ref: "CH0001" },
+      { class_ref: "CL0003", child_ref: "CH0001" },
+    ]);
+  });
+
+  it("imports the explicit monthly reservations and attendance without generating extra classes", async () => {
+    const files = buildMinimalNormalizedFiles();
+    files["plans.csv"] = files["plans.csv"].replace(
+      "Starter,Starter plan",
+      "月2回,Starter plan",
+    );
+    files["classes.csv"] = files["classes.csv"].replace(
+      "booked,2025-01-06T06:00:00+09:00,",
+      "reservedMonthly,,",
+    );
+    expect(validateNormalizedImportFiles(files).issues).toEqual([]);
+    await executeNormalizedImportFiles(files);
+    const occurrences = await prisma.class.findMany({
+      include: { classAttendance: true },
+    });
+    expect(occurrences).toMatchObject([
+      {
+        status: "reservedMonthly",
+        rebookableUntil: null,
+        classAttendance: [expect.anything()],
+      },
+    ]);
+    expect(await prisma.monthlyClassSelection.count()).toBe(0);
+  });
+  it("rejects a monthly reservation on a regular plan", () => {
+    const files = buildMinimalNormalizedFiles();
+    files["classes.csv"] = files["classes.csv"].replace(
+      "booked,2025-01-06T06:00:00+09:00,",
+      "reservedMonthly,,",
+    );
+    expect(validateNormalizedImportFiles(files).issues).toContainEqual(
+      expect.objectContaining({ file: "classes.csv", column: "status" }),
+    );
+  });
+});
+
+describe("Group class import", () => {
+  it("uses stable child references to share one recurring class and occurrence between households", async () => {
+    const files = buildMinimalNormalizedFiles();
+    files["customers.csv"] +=
+      "CU0002,Customer Two,customer.two@example.com,TempPass123!,Tokyo,,false\n";
+    files["children.csv"] += "CH0002,CU0002,Child Two,2016-03-02,\n";
+    files["recurring_class_attendance.csv"] += "RC0001,CH0002\n";
+    const withoutGroup = validateNormalizedImportFiles(files);
+    expect(withoutGroup.issues).toContainEqual(
+      expect.objectContaining({
+        file: "recurring_class_attendance.csv",
+        column: "child_ref",
+      }),
+    );
+
+    files["recurring_classes.csv"] =
+      "recurring_class_ref,subscription_ref,instructor_ref,start_at,end_at,is_group\n" +
+      "RC0001,SU0001,IN0001,2025-01-06T09:00:00+09:00,2025-12-31T09:00:00+09:00,true\n";
+    const validation = validateNormalizedImportFiles(files);
+    expect(validation.issues).toEqual([]);
+    const monthlyGroup = {
+      ...files,
+      "plans.csv": files["plans.csv"]
+        .trimEnd()
+        .split("\n")
+        .map((row, index) =>
+          index === 0 ? `${row},twice_monthly` : `${row},true`,
+        )
+        .join("\n"),
+    };
+    expect(validateNormalizedImportFiles(monthlyGroup).issues).toContainEqual(
+      expect.objectContaining({
+        file: "recurring_classes.csv",
+        column: "is_group",
+      }),
+    );
+    await executeNormalizedImportFiles(files);
+
+    const recurringClass = await prisma.recurringClass.findFirstOrThrow({
+      include: { recurringClassAttendance: true },
+    });
+    expect(recurringClass).toMatchObject({
+      isGroup: true,
+      recurringClassAttendance: [expect.anything(), expect.anything()],
+    });
+    const classes = await prisma.class.findMany({
+      where: { recurringClassId: recurringClass.id },
+      include: { classAttendance: true },
+    });
+    expect(classes).toMatchObject([
+      {
+        isGroup: true,
+        classAttendance: [expect.anything(), expect.anything()],
+      },
+    ]);
+  });
 });

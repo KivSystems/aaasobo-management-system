@@ -1,3 +1,5 @@
+import { getInstructorAvailableSlots } from "../../services/instructorScheduleService";
+import { prisma } from "../../../prisma/prismaClient";
 import { describe, it, expect } from "vitest";
 import request from "supertest";
 import { server } from "../../server";
@@ -114,6 +116,71 @@ describe("GET /instructors/:id/calendar-classes", () => {
 });
 
 describe("GET /instructors/:id/calendar-slots", () => {
+  it("shows occupied program slots and hides them from bookable availability", async () => {
+    const instructor = await createInstructor();
+    const authCookie = await generateAuthCookie(instructor.id, "instructor");
+    const schedule = await createInstructorSchedule(instructor.id, {
+      effectiveFrom: new Date("2025-07-07"),
+      effectiveTo: null,
+      timezone: "Asia/Tokyo",
+    });
+    for (const hour of ["09", "10", "11"]) {
+      await createInstructorSlot(
+        schedule.id,
+        1,
+        new Date(`1970-01-01T${hour}:00:00Z`),
+      );
+    }
+    await prisma.instructorProgramSlot.createMany({
+      data: [
+        {
+          instructorId: instructor.id,
+          dateTime: new Date("2025-07-07T00:00:00Z"),
+          program: "CLUB",
+        },
+        {
+          instructorId: instructor.id,
+          dateTime: new Date("2025-07-07T01:00:00Z"),
+          program: "ALA",
+        },
+      ],
+    });
+
+    const response = await request(server)
+      .get(`/instructors/${instructor.id}/calendar-slots`)
+      .set("Cookie", authCookie)
+      .query({ start: "2025-07-07", end: "2025-07-08", timezone: "Asia/Tokyo" })
+      .expect(200);
+    expect(response.body.data).toEqual([
+      expect.objectContaining({
+        slotType: "program",
+        title: "CA",
+        program: "CLUB",
+        color: "#804506",
+      }),
+      expect.objectContaining({
+        slotType: "program",
+        title: "ALA",
+        program: "ALA",
+        color: "#583D78",
+      }),
+      expect.objectContaining({
+        slotType: "open",
+        start: "2025-07-07T02:00:00.000Z",
+      }),
+    ]);
+    const available = await getInstructorAvailableSlots(
+      instructor.id,
+      "2025-07-07",
+      "2025-07-08",
+      "Asia/Tokyo",
+      true,
+    );
+    expect(available.map((slot) => slot.dateTime)).toEqual([
+      "2025-07-07T02:00:00.000Z",
+    ]);
+  });
+
   it("returns open slots, classes, and absences for the requested range", async () => {
     const instructor = await createInstructor();
     const customer = await createCustomer();

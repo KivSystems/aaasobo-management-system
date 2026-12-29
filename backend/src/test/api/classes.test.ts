@@ -36,7 +36,7 @@ const ensureInstructorSlotAt = async (instructorId: number, dateTime: Date) => {
   const jstMinute = String(jstDateTime.getUTCMinutes()).padStart(2, "0");
   await createInstructorSlot(
     schedule.id,
-    dateTime.getUTCDay(),
+    jstDateTime.getUTCDay(),
     new Date(`1970-01-01T${jstHour}:${jstMinute}:00.000Z`),
   );
 };
@@ -240,54 +240,58 @@ describe("POST /classes/:id/rebook", () => {
     },
   );
 
-  it("succeed rebooking a free trial class", async () => {
-    const admin = await createAdmin();
-    const customer = await createCustomer();
-    const instructor = await createInstructor();
-    const originalClass = await createClass(
-      customer.id,
-      instructor.id,
-      daysFromNow(2),
-    );
-    const child = await createChild(customer.id);
+  it.each([0, 23])(
+    "rebooks a free trial class at UTC hour %i using the JST schedule",
+    async (hour) => {
+      const admin = await createAdmin();
+      const customer = await createCustomer();
+      const instructor = await createInstructor();
+      const originalClass = await createClass(
+        customer.id,
+        instructor.id,
+        daysFromNow(2),
+      );
+      const child = await createChild(customer.id);
 
-    const rebookableUntil = daysFromNow(30);
-    await prisma.class.update({
-      where: { id: originalClass.id },
-      data: {
-        status: "canceledByCustomer",
-        isFreeTrial: true,
-        rebookableUntil,
-      },
-    });
+      const rebookableUntil = daysFromNow(30);
+      await prisma.class.update({
+        where: { id: originalClass.id },
+        data: {
+          status: "canceledByCustomer",
+          isFreeTrial: true,
+          rebookableUntil,
+        },
+      });
 
-    const newClassDate = utcDateAtMidnight(daysFromNow(7));
-    await ensureInstructorSlotAt(instructor.id, newClassDate);
-    await request(server)
-      .post(`/classes/${originalClass.id}/rebook`)
-      .set("Cookie", await generateAuthCookie(admin.id, "admin"))
-      .send({
-        dateTime: newClassDate.toISOString(),
-        instructorId: instructor.id,
-        customerId: customer.id,
-        childrenIds: [child.id],
-      })
-      .expect(201);
+      const newClassDate = utcDateAtMidnight(daysFromNow(7));
+      newClassDate.setUTCHours(hour);
+      await ensureInstructorSlotAt(instructor.id, newClassDate);
+      await request(server)
+        .post(`/classes/${originalClass.id}/rebook`)
+        .set("Cookie", await generateAuthCookie(admin.id, "admin"))
+        .send({
+          dateTime: newClassDate.toISOString(),
+          instructorId: instructor.id,
+          customerId: customer.id,
+          childrenIds: [child.id],
+        })
+        .expect(201);
 
-    const rebookedClass = await prisma.class.findFirst({
-      where: { status: "rebooked", customerId: customer.id },
-      orderBy: { id: "desc" },
-    });
-    expect(rebookedClass).toBeTruthy();
-    expect(rebookedClass?.dateTime?.toISOString()).toBe(
-      newClassDate.toISOString(),
-    );
-    expect(
-      await prisma.classAttendance.findMany({
-        where: { classId: rebookedClass!.id },
-      }),
-    ).toEqual([expect.objectContaining({ childrenId: child.id })]);
-  });
+      const rebookedClass = await prisma.class.findFirst({
+        where: { status: "rebooked", customerId: customer.id },
+        orderBy: { id: "desc" },
+      });
+      expect(rebookedClass).toBeTruthy();
+      expect(rebookedClass?.dateTime?.toISOString()).toBe(
+        newClassDate.toISOString(),
+      );
+      expect(
+        await prisma.classAttendance.findMany({
+          where: { classId: rebookedClass!.id },
+        }),
+      ).toEqual([expect.objectContaining({ childrenId: child.id })]);
+    },
+  );
 
   it("succeed rebooking an admin-canceled class and clears original rebookable deadline", async () => {
     const admin = await createAdmin();
@@ -875,5 +879,149 @@ describe("POST /classes/cancel-classes", () => {
       .post("/classes/cancel-classes")
       .send({ classIds: [1] })
       .expect(401);
+  });
+});
+
+describe("Group classes", () => {
+  it("shows only each household's children and applies one cancellation and makeup to the entire group", async () => {
+    const host = await createCustomer();
+    const guest = await createCustomer();
+    const unrelated = await createCustomer();
+    const hostChild = await createChild(host.id);
+    const guestChild = await createChild(guest.id);
+    const instructor = await createInstructor();
+    const otherInstructor = await createInstructor();
+    const plan = await createPlan();
+    const subscription = await createSubscription(plan.id, host.id, {
+      startAt: daysFromNow(-5),
+      endAt: null,
+    });
+    const originalDate = daysFromNow(2);
+    const targetDate = daysFromNow(7);
+    targetDate.setUTCHours(9, 0, 0, 0);
+    const roster = [hostChild.id, guestChild.id];
+    const recurringClass = await prisma.recurringClass.create({
+      data: {
+        instructorId: instructor.id,
+        subscriptionId: subscription.id,
+        startAt: originalDate,
+        isGroup: true,
+        recurringClassAttendance: {
+          create: roster.map((childrenId) => ({ childrenId })),
+        },
+      },
+    });
+    const source = await createClass(host.id, instructor.id, originalDate, {
+      recurringClassId: recurringClass.id,
+      subscriptionId: subscription.id,
+      isGroup: true,
+      status: "booked",
+      rebookableUntil: daysFromNow(30),
+    });
+    for (const childrenId of roster)
+      await createClassAttendance(source.id, childrenId);
+    for (const candidate of [instructor, otherInstructor])
+      await ensureInstructorSlotAt(candidate.id, targetDate);
+
+    const hostCookie = await generateAuthCookie(host.id, "customer");
+    const guestCookie = await generateAuthCookie(guest.id, "customer");
+    const unrelatedCookie = await generateAuthCookie(unrelated.id, "customer");
+    const hostList = await request(server)
+      .get(`/customers/${host.id}/upcoming-classes`)
+      .set("Cookie", hostCookie)
+      .expect(200);
+    expect(hostList.body).toMatchObject([
+      { id: source.id, isGroup: true, attendingChildren: [hostChild.name] },
+    ]);
+    const guestList = await request(server)
+      .get(`/classes/${guest.id}`)
+      .set("Cookie", guestCookie)
+      .expect(200);
+    expect(guestList.body.classes).toMatchObject([
+      {
+        id: source.id,
+        isGroup: true,
+        customer: { id: guest.id, email: guest.email },
+        classAttendance: {
+          children: [{ id: guestChild.id, name: guestChild.name }],
+        },
+      },
+    ]);
+    expect(JSON.stringify(guestList.body)).not.toContain(host.email);
+
+    await request(server)
+      .patch(`/classes/${source.id}/cancel`)
+      .set("Cookie", unrelatedCookie)
+      .expect(403);
+    const canceled = await Promise.all(
+      [hostCookie, guestCookie].map((cookie) =>
+        request(server)
+          .patch(`/classes/${source.id}/cancel`)
+          .set("Cookie", cookie),
+      ),
+    );
+    expect(canceled.map((response) => response.status).sort()).toEqual([
+      200, 409,
+    ]);
+    expect(
+      await prisma.classChangeHistory.count({
+        where: { type: "CLASS_CANCELED" },
+      }),
+    ).toBe(1);
+    const credits = await request(server)
+      .get(`/customers/${guest.id}/rebookable-classes`)
+      .set("Cookie", guestCookie)
+      .expect(200);
+    expect(credits.body).toMatchObject([
+      {
+        id: source.id,
+        isGroup: true,
+        groupChildIds: [guestChild.id],
+        subscription: null,
+      },
+    ]);
+
+    const results = await Promise.all(
+      [
+        {
+          cookie: guestCookie,
+          customerId: guest.id,
+          childrenId: guestChild.id,
+          instructorId: instructor.id,
+        },
+        {
+          cookie: hostCookie,
+          customerId: host.id,
+          childrenId: hostChild.id,
+          instructorId: otherInstructor.id,
+        },
+      ].map(({ cookie, customerId, childrenId, instructorId }) =>
+        request(server)
+          .post(`/classes/${source.id}/rebook`)
+          .set("Cookie", cookie)
+          .send({
+            dateTime: targetDate.toISOString(),
+            instructorId,
+            customerId,
+            childrenIds: [childrenId],
+          }),
+      ),
+    );
+    expect(results.filter(({ status }) => status === 201)).toHaveLength(1);
+    const replacements = await prisma.class.findMany({
+      where: { recurringClassId: recurringClass.id, status: "rebooked" },
+      include: { classAttendance: { orderBy: { childrenId: "asc" } } },
+    });
+    expect(replacements).toHaveLength(1);
+    expect(replacements[0].isGroup).toBe(true);
+    expect(
+      replacements[0].classAttendance.map(({ childrenId }) => childrenId),
+    ).toEqual(roster);
+    expect(
+      await prisma.class.findUnique({ where: { id: source.id } }),
+    ).toMatchObject({
+      status: "canceledByCustomer",
+      rebookableUntil: null,
+    });
   });
 });

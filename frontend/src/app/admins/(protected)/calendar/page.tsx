@@ -5,15 +5,10 @@ import {
 } from "@/lib/auth/sessionUtils";
 
 const Page = async () => {
-  const userSessionType: UserType = await authenticateUserSession("admin");
-  const adminId = await getAuthenticatedUserId("admin");
+  await authenticateUserSession("admin");
+  await getAuthenticatedUserId("admin");
 
-  return (
-    <InstructorCalendarForAdmin
-      adminId={adminId}
-      userSessionType={userSessionType}
-    />
-  );
+  return <InstructorCalendarForAdmin />;
 };
 
 export default Page;

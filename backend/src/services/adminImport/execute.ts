@@ -1,10 +1,20 @@
+import {
+  firstWeeklyOccurrence,
+  getWeeklyParts,
+} from "../programScheduleOccurrences";
+import { isTwiceMonthlyPlan } from "./monthlyReservations";
 import { InstructorBirthday } from "../../../../shared/schemas/instructors";
 import JSZip from "jszip";
-import { Prisma, Status } from "@prisma/client";
+import { InstructorProgram, Prisma, Status } from "@prisma/client";
 import { prisma } from "../../../prisma/prismaClient";
+import {
+  importMakeupGrant,
+  MAX_IMPORTED_MAKEUP_CREDITS,
+} from "../makeupCreditsService";
 import { hashPassword } from "../../utils/commonUtils";
 import {
   MANDATORY_NORMALIZED_FILES,
+  NORMALIZED_FILES,
   NORMALIZED_HEADERS,
   normalizeCsvCell,
   parseCsv,
@@ -17,6 +27,7 @@ type RowByFile = {
     | "name"
     | "description"
     | "weekly_class_times"
+    | "twice_monthly"
     | "english_background"
     | "termination_at",
     string
@@ -30,7 +41,7 @@ type RowByFile = {
     | "termination_at"
     | "has_seen_welcome",
     string
-  >;
+  > & { makeup_credit_count?: string };
   "children.csv": Record<
     "child_ref" | "customer_ref" | "name" | "birthdate" | "personal_info",
     string
@@ -86,7 +97,13 @@ type RowByFile = {
     | "start_time",
     string
   >;
-  "instructor_absences.csv": Record<"instructor_ref" | "absent_at", string>;
+  "instructor_absences.csv": Record<"instructor_ref" | "absent_at", string> & {
+    program?: string;
+  };
+  "instructor_program_schedules.csv": Record<
+    "instructor_ref" | "program" | "weekday" | "start_time" | "effective_from",
+    string
+  > & { name?: string };
   "events.csv": Record<"event_ref" | "name" | "color", string>;
   "schedules.csv": Record<"schedule_ref" | "date" | "event_ref", string>;
   "system_status.csv": Record<"status", string>;
@@ -95,7 +112,8 @@ type RowByFile = {
     | "subscription_ref"
     | "instructor_ref"
     | "start_at"
-    | "end_at",
+    | "end_at"
+    | "is_group",
     string
   >;
   "recurring_class_attendance.csv": Record<
@@ -120,10 +138,25 @@ type RowByFile = {
 
 type HeaderKeysFor<K extends NormalizedFileName> = keyof RowByFile[K] & string;
 type HeaderValuesByFile = typeof NORMALIZED_HEADERS;
+type RequiredHeaderKeysFor<K extends NormalizedFileName> = {
+  [Key in HeaderKeysFor<K>]: Pick<RowByFile[K], Key> extends Required<
+    Pick<RowByFile[K], Key>
+  >
+    ? Key
+    : never;
+}[HeaderKeysFor<K>];
+
+const OPTIONAL_TRAILING_HEADER: Partial<Record<NormalizedFileName, string>> = {
+  "instructor_absences.csv": "program",
+  "instructor_program_schedules.csv": "name",
+  "customers.csv": "makeup_credit_count",
+  "plans.csv": "twice_monthly",
+  "recurring_classes.csv": "is_group",
+};
 
 type MissingRowKeysInHeaders = {
   [K in NormalizedFileName]: Exclude<
-    HeaderKeysFor<K>,
+    RequiredHeaderKeysFor<K>,
     HeaderValuesByFile[K][number]
   >;
 }[NormalizedFileName];
@@ -163,6 +196,7 @@ const DATETIME_PATTERN =
 const TIME_PATTERN = /^\d{2}:\d{2}$/;
 const STATUS_VALUES = new Set([
   "booked",
+  "reservedMonthly",
   "completed",
   "canceledByCustomer",
   "canceledByInstructor",
@@ -175,14 +209,18 @@ const IMPORT_TRANSACTION_TIMEOUT_MS = 180_000;
 export const IMPORT_RESET_TABLES = [
   "ClassChangeOutbox",
   "ClassChangeHistory",
+  "MakeupCreditEntry",
   "ClassAttendance",
   "Class",
+  "MonthlyClassSelection",
   "RecurringClassAttendance",
   "RecurringClass",
   "Subscription",
   "Child",
   "Customer",
   "InstructorAbsence",
+  "InstructorProgramSlot",
+  "InstructorProgramSchedule",
   "InstructorSlot",
   "InstructorSchedule",
   "InstructorFee",
@@ -221,6 +259,9 @@ type ParsedNormalizedRows = {
   >[];
   "instructor_absences.csv": RowEnvelope<
     RowByFile["instructor_absences.csv"]
+  >[];
+  "instructor_program_schedules.csv": RowEnvelope<
+    RowByFile["instructor_program_schedules.csv"]
   >[];
   "events.csv": RowEnvelope<RowByFile["events.csv"]>[];
   "schedules.csv": RowEnvelope<RowByFile["schedules.csv"]>[];
@@ -455,11 +496,17 @@ function parseFileRows<K extends NormalizedFileName>(
     return [];
   }
 
-  const expectedHeaders = NORMALIZED_HEADERS[file] as readonly string[];
-  const actualHeaders = (parsedRows[0] ?? []).map((cell) =>
-    normalizeCell(cell),
-  );
-
+  const canonicalHeaders = NORMALIZED_HEADERS[file] as readonly string[];
+  const optionalHeader = OPTIONAL_TRAILING_HEADER[file];
+  const requiredHeaders =
+    optionalHeader && canonicalHeaders.at(-1) === optionalHeader
+      ? canonicalHeaders.slice(0, -1)
+      : canonicalHeaders;
+  const actualHeaders = (parsedRows[0] ?? []).map(normalizeCell);
+  const expectedHeaders =
+    optionalHeader && actualHeaders[requiredHeaders.length] === optionalHeader
+      ? [...requiredHeaders, optionalHeader]
+      : requiredHeaders;
   const sameLength = actualHeaders.length === expectedHeaders.length;
   const sameOrder = expectedHeaders.every(
     (header, index) => actualHeaders[index] === header,
@@ -550,6 +597,14 @@ function parseNormalizedRows(
       files["instructor_absences.csv"] ?? "",
       issues,
     ),
+    "instructor_program_schedules.csv":
+      files["instructor_program_schedules.csv"] === undefined
+        ? []
+        : parseFileRows(
+            "instructor_program_schedules.csv",
+            files["instructor_program_schedules.csv"],
+            issues,
+          ),
     "events.csv": parseFileRows(
       "events.csv",
       files["events.csv"] ?? "",
@@ -594,7 +649,7 @@ export async function extractNormalizedFilesFromZip(
   const zip = await JSZip.loadAsync(zipBuffer);
   const files: Partial<Record<NormalizedFileName, string>> = {};
 
-  for (const fileName of MANDATORY_NORMALIZED_FILES) {
+  for (const fileName of NORMALIZED_FILES) {
     const entry = zip.file(fileName);
     if (!entry) {
       continue;
@@ -603,6 +658,10 @@ export async function extractNormalizedFilesFromZip(
   }
 
   return files;
+}
+
+function instructorTimeKey(instructorRef: string, dateTime: string): string {
+  return `${instructorRef}|${Date.parse(dateTime)}`;
 }
 
 export function validateNormalizedImportFiles(
@@ -633,6 +692,8 @@ export function validateNormalizedImportFiles(
     "instructor_fees.csv": parsed["instructor_fees.csv"].length,
     "instructor_schedules.csv": parsed["instructor_schedules.csv"].length,
     "instructor_absences.csv": parsed["instructor_absences.csv"].length,
+    "instructor_program_schedules.csv":
+      parsed["instructor_program_schedules.csv"].length,
     "events.csv": parsed["events.csv"].length,
     "schedules.csv": parsed["schedules.csv"].length,
     "system_status.csv": parsed["system_status.csv"].length,
@@ -652,6 +713,18 @@ export function validateNormalizedImportFiles(
       row.data.plan_ref,
     );
     assertRequired(issues, "plans.csv", row.rowNumber, "name", row.data.name);
+    if (
+      row.data.twice_monthly &&
+      !["true", "false"].includes(row.data.twice_monthly)
+    ) {
+      addIssue(
+        issues,
+        "plans.csv",
+        row.rowNumber,
+        "twice_monthly",
+        "twice_monthly must be true or false",
+      );
+    }
     assertRefFormat(
       issues,
       "plans.csv",
@@ -688,6 +761,20 @@ export function validateNormalizedImportFiles(
   }
 
   for (const row of parsed["customers.csv"]) {
+    const creditCount = row.data.makeup_credit_count;
+    if (
+      creditCount &&
+      (!/^\d+$/.test(creditCount) ||
+        Number(creditCount) > MAX_IMPORTED_MAKEUP_CREDITS)
+    ) {
+      addIssue(
+        issues,
+        "customers.csv",
+        row.rowNumber,
+        "makeup_credit_count",
+        `Expected a whole number from 0 to ${MAX_IMPORTED_MAKEUP_CREDITS}`,
+      );
+    }
     assertRequired(
       issues,
       "customers.csv",
@@ -1020,7 +1107,192 @@ export function validateNormalizedImportFiles(
     );
   }
 
+  const programByWeeklySlot = new Map<
+    string,
+    RowEnvelope<RowByFile["instructor_program_schedules.csv"]>
+  >();
+  const instructorByRef = new Map(
+    parsed["instructors.csv"].map(({ data }) => [data.instructor_ref, data]),
+  );
+  for (const row of parsed["instructor_program_schedules.csv"]) {
+    const file = "instructor_program_schedules.csv";
+    const {
+      instructor_ref,
+      program,
+      weekday,
+      start_time,
+      effective_from,
+      name,
+    } = row.data;
+    if (name !== undefined && (!name || name.length > 200))
+      addIssue(
+        issues,
+        file,
+        row.rowNumber,
+        "name",
+        "Name must be 1-200 characters",
+      );
+    for (const column of [
+      "instructor_ref",
+      "program",
+      "weekday",
+      "start_time",
+      "effective_from",
+    ] as const)
+      assertRequired(issues, file, row.rowNumber, column, row.data[column]);
+    assertRefFormat(
+      issues,
+      file,
+      row.rowNumber,
+      "instructor_ref",
+      instructor_ref,
+    );
+    assertDate(issues, file, row.rowNumber, "effective_from", effective_from);
+    if (!Object.values(InstructorProgram).some((value) => value === program))
+      addIssue(
+        issues,
+        file,
+        row.rowNumber,
+        "program",
+        "program must be CLUB or ALA",
+      );
+    if (!/^[0-6]$/.test(weekday))
+      addIssue(issues, file, row.rowNumber, "weekday", "weekday must be 0-6");
+    if (!/^(?:[01][0-9]|2[0-3]):(?:00|30)$/.test(start_time))
+      addIssue(
+        issues,
+        file,
+        row.rowNumber,
+        "start_time",
+        "start_time must be a half-hour JST slot (HH:MM)",
+      );
+    if (
+      !isValidDate(effective_from) ||
+      !/^[0-6]$/.test(weekday) ||
+      !/^(?:[01][0-9]|2[0-3]):(?:00|30)$/.test(start_time)
+    )
+      continue;
+    const key = [instructor_ref, weekday, start_time].join("|");
+    if (programByWeeklySlot.has(key))
+      addIssue(
+        issues,
+        file,
+        row.rowNumber,
+        null,
+        "Duplicate instructor weekly program slot",
+      );
+    programByWeeklySlot.set(key, row);
+    const terminationAt = instructorByRef.get(instructor_ref)?.termination_at;
+    if (
+      terminationAt &&
+      Date.parse(terminationAt) <=
+        firstWeeklyOccurrence(
+          Number(weekday),
+          start_time,
+          new Date(`${effective_from}T00:00:00+09:00`),
+        ).getTime()
+    )
+      addIssue(
+        issues,
+        file,
+        row.rowNumber,
+        "instructor_ref",
+        "Instructor terminates before the first program occurrence",
+      );
+  }
+  function programForDate(instructorRef: string, dateTime: string) {
+    const date = new Date(dateTime);
+    if (!Number.isFinite(date.getTime())) return undefined;
+    const { weekday, startTime } = getWeeklyParts(date);
+    return programByWeeklySlot.get(
+      [instructorRef, weekday, startTime].join("|"),
+    );
+  }
+
+  const monthlyOccupancy = new Set<string>();
+  const classOccupancy = new Set<string>();
+  for (const row of parsed["classes.csv"]) {
+    if (
+      !["booked", "rebooked", "completed", "reservedMonthly"].includes(
+        row.data.status,
+      )
+    )
+      continue;
+    const key = instructorTimeKey(row.data.instructor_ref, row.data.date_time);
+    if (
+      row.data.instructor_ref &&
+      row.data.date_time &&
+      (monthlyOccupancy.has(key) ||
+        (row.data.status === "reservedMonthly" && classOccupancy.has(key)))
+    ) {
+      addIssue(
+        issues,
+        "classes.csv",
+        row.rowNumber,
+        "date_time",
+        "Monthly reservation overlaps an occupied class",
+      );
+    }
+    classOccupancy.add(key);
+    if (row.data.status === "reservedMonthly") monthlyOccupancy.add(key);
+    const program = programForDate(row.data.instructor_ref, row.data.date_time);
+    if (
+      program &&
+      Date.parse(row.data.date_time) >=
+        Date.parse(`${program.data.effective_from}T00:00:00+09:00`)
+    )
+      addIssue(
+        issues,
+        "classes.csv",
+        row.rowNumber,
+        "date_time",
+        "Weekly program schedule overlaps an occupied class",
+      );
+  }
+  for (const row of parsed["recurring_classes.csv"]) {
+    const program = programForDate(row.data.instructor_ref, row.data.start_at);
+    if (!program) continue;
+    const first = firstWeeklyOccurrence(
+      Number(program.data.weekday),
+      program.data.start_time,
+      new Date(
+        Math.max(
+          Date.parse(row.data.start_at),
+          Date.parse(`${program.data.effective_from}T00:00:00+09:00`),
+        ),
+      ),
+    );
+    if (!row.data.end_at || first.getTime() < Date.parse(row.data.end_at))
+      addIssue(
+        issues,
+        "recurring_classes.csv",
+        row.rowNumber,
+        "start_at",
+        "Weekly program schedule overlaps a recurring class",
+      );
+  }
+
   for (const row of parsed["instructor_absences.csv"]) {
+    if (row.data.program)
+      addIssue(
+        issues,
+        "instructor_absences.csv",
+        row.rowNumber,
+        "program",
+        "Legacy dated program slots must be moved to instructor_program_schedules.csv with explicit weekday, start_time and effective_from",
+      );
+    if (
+      monthlyOccupancy.has(
+        instructorTimeKey(row.data.instructor_ref, row.data.absent_at),
+      )
+    )
+      addIssue(
+        issues,
+        "instructor_absences.csv",
+        row.rowNumber,
+        "absent_at",
+        "Instructor absence overlaps a monthly reservation",
+      );
     assertRequired(
       issues,
       "instructor_absences.csv",
@@ -1177,6 +1449,14 @@ export function validateNormalizedImportFiles(
       "end_at",
       row.data.end_at,
     );
+    if (row.data.is_group)
+      assertBoolean(
+        issues,
+        "recurring_classes.csv",
+        row.rowNumber,
+        "is_group",
+        row.data.is_group,
+      );
   }
 
   for (const row of parsed["recurring_class_attendance.csv"]) {
@@ -1210,7 +1490,49 @@ export function validateNormalizedImportFiles(
     );
   }
 
+  const monthlyPlanRefs = new Set(
+    parsed["plans.csv"]
+      .filter(({ data }) => isTwiceMonthlyPlan(data))
+      .map(({ data }) => data.plan_ref),
+  );
+  const monthlySubscriptionRefs = new Set(
+    parsed["subscriptions.csv"]
+      .filter(({ data }) => monthlyPlanRefs.has(data.plan_ref))
+      .map(({ data }) => data.subscription_ref),
+  );
+  const monthlyRecurringRefs = new Set(
+    parsed["recurring_classes.csv"]
+      .filter(({ data }) => monthlySubscriptionRefs.has(data.subscription_ref))
+      .map(({ data }) => data.recurring_class_ref),
+  );
   for (const row of parsed["classes.csv"]) {
+    const isMonthly =
+      monthlySubscriptionRefs.has(row.data.subscription_ref) ||
+      monthlyRecurringRefs.has(row.data.recurring_class_ref);
+    if (isMonthly !== (row.data.status === "reservedMonthly")) {
+      addIssue(
+        issues,
+        "classes.csv",
+        row.rowNumber,
+        "status",
+        "Twice-monthly occurrences must be imported as reservedMonthly, and other plans cannot use reservedMonthly.",
+      );
+    }
+    if (
+      row.data.status === "reservedMonthly" &&
+      (!row.data.date_time ||
+        !row.data.instructor_ref ||
+        row.data.rebookable_until ||
+        row.data.is_free_trial !== "false")
+    ) {
+      addIssue(
+        issues,
+        "classes.csv",
+        row.rowNumber,
+        "status",
+        "Monthly reservations require a scheduled instructor and date, no rebooking deadline, and a non-trial class.",
+      );
+    }
     assertRequired(
       issues,
       "classes.csv",
@@ -1439,7 +1761,18 @@ export function validateNormalizedImportFiles(
   assertUnique(
     issues,
     "instructor_absences.csv",
-    parsed["instructor_absences.csv"],
+    parsed["instructor_absences.csv"].map((row) => {
+      const dateTime = Date.parse(row.data.absent_at);
+      return {
+        ...row,
+        data: {
+          ...row.data,
+          absent_at: Number.isNaN(dateTime)
+            ? row.data.absent_at
+            : new Date(dateTime).toISOString(),
+        },
+      };
+    }),
     ["instructor_ref", "absent_at"],
     "(instructor_ref,absent_at)",
   );
@@ -1583,6 +1916,18 @@ export function validateNormalizedImportFiles(
     );
   }
 
+  for (const row of parsed["instructor_program_schedules.csv"]) {
+    assertExists(
+      issues,
+      "instructor_program_schedules.csv",
+      row.rowNumber,
+      "instructor_ref",
+      row.data.instructor_ref,
+      instructorRefs,
+      "instructors.csv",
+    );
+  }
+
   for (const row of parsed["schedules.csv"]) {
     assertExists(
       issues,
@@ -1697,11 +2042,154 @@ export function validateNormalizedImportFiles(
     );
   }
 
+  const householdByChildRef = new Map(
+    parsed["children.csv"].map(({ data }) => [
+      data.child_ref,
+      data.customer_ref,
+    ]),
+  );
+  const householdBySubscriptionRef = new Map(
+    parsed["subscriptions.csv"].map(({ data }) => [
+      data.subscription_ref,
+      data.customer_ref,
+    ]),
+  );
+  const recurringByRef = new Map(
+    parsed["recurring_classes.csv"].map((row) => [
+      row.data.recurring_class_ref,
+      row,
+    ]),
+  );
+  const occurrenceByRef = new Map(
+    parsed["classes.csv"].map((row) => [row.data.class_ref, row]),
+  );
+  const groupRoster = getGroupRoster(parsed);
+  for (const row of parsed["recurring_classes.csv"]) {
+    if (row.data.is_group !== "true") continue;
+    if (monthlySubscriptionRefs.has(row.data.subscription_ref)) {
+      addIssue(
+        issues,
+        "recurring_classes.csv",
+        row.rowNumber,
+        "is_group",
+        "Group classes require a weekly plan in the pilot.",
+      );
+    }
+    const childRefs = groupRoster.get(row.data.recurring_class_ref) ?? [];
+    const households = new Set(
+      childRefs.map((ref) => householdByChildRef.get(ref)).filter(Boolean),
+    );
+    const host = householdBySubscriptionRef.get(row.data.subscription_ref);
+    if (
+      !row.data.instructor_ref ||
+      !row.data.start_at ||
+      !host ||
+      !households.has(host) ||
+      households.size < 2
+    ) {
+      addIssue(
+        issues,
+        "recurring_classes.csv",
+        row.rowNumber,
+        "is_group",
+        "Group classes require a scheduled instructor, a host subscription and children from at least two households including the host.",
+      );
+    }
+  }
+
+  for (const row of parsed["recurring_class_attendance.csv"]) {
+    const recurring = recurringByRef.get(row.data.recurring_class_ref);
+    const host =
+      recurring &&
+      householdBySubscriptionRef.get(recurring.data.subscription_ref);
+    if (
+      host &&
+      recurring.data.is_group !== "true" &&
+      host !== householdByChildRef.get(row.data.child_ref)
+    ) {
+      addIssue(
+        issues,
+        "recurring_class_attendance.csv",
+        row.rowNumber,
+        "child_ref",
+        "Cross-household attendance requires a group class.",
+      );
+    }
+  }
+
+  for (const row of parsed["classes.csv"]) {
+    const recurring = recurringByRef.get(row.data.recurring_class_ref);
+    if (
+      row.data.status === "reservedMonthly" &&
+      (!recurring ||
+        !monthlyRecurringRefs.has(row.data.recurring_class_ref) ||
+        row.data.subscription_ref !== recurring.data.subscription_ref ||
+        row.data.instructor_ref !== recurring.data.instructor_ref ||
+        row.data.customer_ref !==
+          householdBySubscriptionRef.get(row.data.subscription_ref))
+    ) {
+      addIssue(
+        issues,
+        "classes.csv",
+        row.rowNumber,
+        "recurring_class_ref",
+        "Monthly reservations must match their recurring class, subscription, instructor and household.",
+      );
+    }
+    if (recurring?.data.is_group !== "true") continue;
+    if (
+      row.data.is_free_trial !== "false" ||
+      !row.data.date_time ||
+      !row.data.instructor_ref ||
+      row.data.customer_ref !==
+        householdBySubscriptionRef.get(recurring.data.subscription_ref) ||
+      row.data.subscription_ref !== recurring.data.subscription_ref
+    ) {
+      addIssue(
+        issues,
+        "classes.csv",
+        row.rowNumber,
+        "recurring_class_ref",
+        "Group occurrences must keep the host subscription and have an instructor and date.",
+      );
+    }
+  }
+
+  for (const row of parsed["class_attendance.csv"]) {
+    const occurrence = occurrenceByRef.get(row.data.class_ref);
+    if (!occurrence) continue;
+    const roster = groupRoster.get(occurrence.data.recurring_class_ref);
+    const eligible = roster
+      ? roster.includes(row.data.child_ref)
+      : occurrence.data.customer_ref ===
+        householdByChildRef.get(row.data.child_ref);
+    if (!eligible) {
+      addIssue(
+        issues,
+        "class_attendance.csv",
+        row.rowNumber,
+        "child_ref",
+        "Child is outside the class roster.",
+      );
+    }
+  }
+
   return {
     isValid: issues.length === 0,
     issues,
     report: { rowsByFile },
   };
+}
+
+function getGroupRoster(parsed: ParsedNormalizedRows) {
+  const groups = new Map<string, string[]>();
+  for (const { data } of parsed["recurring_classes.csv"]) {
+    if (data.is_group === "true") groups.set(data.recurring_class_ref, []);
+  }
+  for (const { data } of parsed["recurring_class_attendance.csv"]) {
+    groups.get(data.recurring_class_ref)?.push(data.child_ref);
+  }
+  return groups;
 }
 
 function parseOptionalDate(value: string): Date | null {
@@ -1744,13 +2232,19 @@ async function resetImportTargetData(tx: TxClient) {
   await tx.$executeRawUnsafe(IMPORT_RESET_TRUNCATE_SQL);
 }
 
-async function insertValidatedRows(tx: TxClient, parsed: ParsedNormalizedRows) {
+async function insertValidatedRows(
+  tx: TxClient,
+  parsed: ParsedNormalizedRows,
+  customerPasswords: string[],
+  instructorPasswords: string[],
+) {
   const planIdByRef = new Map<string, number>();
   const createdPlans = await tx.plan.createManyAndReturn({
     data: parsed["plans.csv"].map((row) => ({
       name: row.data.name,
       description: row.data.description,
       weeklyClassTimes: Number(row.data.weekly_class_times),
+      twiceMonthly: isTwiceMonthlyPlan(row.data),
       englishBackground: Number(row.data.english_background),
       terminationAt: parseOptionalDateTime(row.data.termination_at),
     })),
@@ -1767,9 +2261,6 @@ async function insertValidatedRows(tx: TxClient, parsed: ParsedNormalizedRows) {
   });
 
   const customerIdByRef = new Map<string, number>();
-  const customerPasswords = await Promise.all(
-    parsed["customers.csv"].map((row) => hashPassword(row.data.temp_password)),
-  );
   const createdCustomers = await tx.customer.createManyAndReturn({
     data: parsed["customers.csv"].map((row, index) => ({
       name: row.data.name,
@@ -1791,6 +2282,17 @@ async function insertValidatedRows(tx: TxClient, parsed: ParsedNormalizedRows) {
   parsed["customers.csv"].forEach((row, index) => {
     customerIdByRef.set(row.data.customer_ref, customerIds[index]);
   });
+
+  const importStartedAt = new Date();
+  const grants = parsed["customers.csv"].flatMap((row, index) => {
+    const quantity = Number(row.data.makeup_credit_count || 0);
+    return quantity > 0
+      ? Array.from({ length: quantity }, () =>
+          importMakeupGrant(customerIds[index], importStartedAt),
+        )
+      : [];
+  });
+  if (grants.length) await tx.makeupCreditEntry.createMany({ data: grants });
 
   const childIdByRef = new Map<string, number>();
   const createdChildren = await tx.child.createManyAndReturn({
@@ -1834,11 +2336,6 @@ async function insertValidatedRows(tx: TxClient, parsed: ParsedNormalizedRows) {
   });
 
   const instructorIdByRef = new Map<string, number>();
-  const instructorPasswords = await Promise.all(
-    parsed["instructors.csv"].map((row) =>
-      hashPassword(row.data.temp_password),
-    ),
-  );
   const createdInstructors = await tx.instructor.createManyAndReturn({
     data: parsed["instructors.csv"].map((row, index) => ({
       name: row.data.name,
@@ -1950,11 +2447,25 @@ async function insertValidatedRows(tx: TxClient, parsed: ParsedNormalizedRows) {
     });
   }
 
-  if (parsed["instructor_absences.csv"].length > 0) {
+  const absenceRows = parsed["instructor_absences.csv"];
+  if (absenceRows.length > 0) {
     await tx.instructorAbsence.createMany({
-      data: parsed["instructor_absences.csv"].map((row) => ({
+      data: absenceRows.map((row) => ({
         instructorId: instructorIdByRef.get(row.data.instructor_ref)!,
         absentAt: new Date(row.data.absent_at),
+      })),
+    });
+  }
+  const programRows = parsed["instructor_program_schedules.csv"];
+  if (programRows.length > 0) {
+    await tx.instructorProgramSchedule.createMany({
+      data: programRows.map((row) => ({
+        instructorId: instructorIdByRef.get(row.data.instructor_ref)!,
+        program: row.data.program as InstructorProgram,
+        name: row.data.name ?? null,
+        weekday: Number(row.data.weekday),
+        startTime: parseTimeAsDate(row.data.start_time),
+        effectiveFrom: new Date(`${row.data.effective_from}T00:00:00+09:00`),
       })),
     });
   }
@@ -2003,6 +2514,7 @@ async function insertValidatedRows(tx: TxClient, parsed: ParsedNormalizedRows) {
         : null,
       startAt: parseOptionalDateTime(row.data.start_at),
       endAt: parseOptionalDateTime(row.data.end_at),
+      isGroup: row.data.is_group === "true",
     })),
     select: {
       id: true,
@@ -2032,6 +2544,7 @@ async function insertValidatedRows(tx: TxClient, parsed: ParsedNormalizedRows) {
 
   const classIdByRef = new Map<string, number>();
   const classUpdatedAt = new Date();
+  const groupRoster = getGroupRoster(parsed);
   const createdClasses = await tx.class.createManyAndReturn({
     data: parsed["classes.csv"].map((row) => ({
       customerId: customerIdByRef.get(row.data.customer_ref)!,
@@ -2049,6 +2562,7 @@ async function insertValidatedRows(tx: TxClient, parsed: ParsedNormalizedRows) {
       rebookableUntil: parseOptionalDateTime(row.data.rebookable_until),
       classCode: row.data.class_code,
       isFreeTrial: row.data.is_free_trial === "true",
+      isGroup: groupRoster.has(row.data.recurring_class_ref),
       updatedAt: classUpdatedAt,
     })),
     select: {
@@ -2063,12 +2577,22 @@ async function insertValidatedRows(tx: TxClient, parsed: ParsedNormalizedRows) {
     classIdByRef.set(row.data.class_ref, classIds[index]);
   });
 
-  if (parsed["class_attendance.csv"].length > 0) {
+  const attendance = parsed["class_attendance.csv"].map(({ data }) => ({
+    classId: classIdByRef.get(data.class_ref)!,
+    childrenId: childIdByRef.get(data.child_ref)!,
+  }));
+  for (const { data } of parsed["classes.csv"]) {
+    for (const childRef of groupRoster.get(data.recurring_class_ref) ?? []) {
+      attendance.push({
+        classId: classIdByRef.get(data.class_ref)!,
+        childrenId: childIdByRef.get(childRef)!,
+      });
+    }
+  }
+  if (attendance.length > 0) {
     await tx.classAttendance.createMany({
-      data: parsed["class_attendance.csv"].map((row) => ({
-        classId: classIdByRef.get(row.data.class_ref)!,
-        childrenId: childIdByRef.get(row.data.child_ref)!,
-      })),
+      data: attendance,
+      skipDuplicates: true,
     });
   }
 }
@@ -2087,10 +2611,28 @@ export async function executeNormalizedImportFiles(
     throw new Error("Normalized import parsing failed");
   }
 
+  const [customerPasswords, instructorPasswords] = await Promise.all([
+    Promise.all(
+      parsed["customers.csv"].map((row) =>
+        hashPassword(row.data.temp_password),
+      ),
+    ),
+    Promise.all(
+      parsed["instructors.csv"].map((row) =>
+        hashPassword(row.data.temp_password),
+      ),
+    ),
+  ]);
+
   await prisma.$transaction(
     async (tx) => {
       await resetImportTargetData(tx);
-      await insertValidatedRows(tx, parsed);
+      await insertValidatedRows(
+        tx,
+        parsed,
+        customerPasswords,
+        instructorPasswords,
+      );
     },
     { timeout: IMPORT_TRANSACTION_TIMEOUT_MS },
   );

@@ -38,7 +38,7 @@ Two-step workflow:
 - Import reference keys use a uniform 2-letter prefix + 4-digit numeric suffix (e.g., `CU0001`, `CH0001`, `SU0001`) to support up to 9999 rows per entity key space.
 - Normalization generates plain-text temporary passwords for login users and includes them inline in normalized CSV outputs.
 
-### Mandatory normalized file set (v1)
+### Normalized file set
 
 1. `plans.csv`
 2. `customers.csv`
@@ -55,6 +55,7 @@ Two-step workflow:
 13. `recurring_class_attendance.csv`
 14. `classes.csv`
 15. `class_attendance.csv`
+16. `instructor_program_schedules.csv` (emitted by new generators; optional only for old packages with no program rows)
 
 Notes:
 
@@ -161,6 +162,8 @@ Notes:
      - Exactly one row required in v1.
 12. `recurring_classes.csv`
    - Required columns: `recurring_class_ref,subscription_ref,instructor_ref,start_at,end_at`
+   - Optional final column `is_group` accepts `true` or `false`. An empty value defaults to `false`.
+   - A group uses one row with a scheduled instructor and a host subscription. Add every participating child, including the host household, to `recurring_class_attendance.csv` using the same recurring class reference. A group requires children from at least two distinct households.
    - Keys:
      - `recurring_class_ref` unique.
      - `subscription_ref` must exist in `subscriptions.csv` when provided.
@@ -177,6 +180,7 @@ Notes:
      - `class_ref` unique.
      - `customer_ref` must exist in `customers.csv`.
      - `instructor_ref`, `recurring_class_ref`, `subscription_ref` must exist in their files when provided.
+     - Dated group classes inherit the recurring roster. Use the host customer and subscription references and provide an instructor and date for each occurrence.
 15. `class_attendance.csv`
    - Required columns: `class_ref,child_ref`
    - Keys:
@@ -193,6 +197,7 @@ Notes:
    - `instructor_fees.effective_to`
    - `instructor_schedules.effective_from`
    - `instructor_schedules.effective_to`
+   - `instructor_program_schedules.effective_from` (JST)
    - `schedules.date`
 2. DateTime columns:
    - `subscriptions.start_at`
@@ -381,3 +386,30 @@ None at this stage.
 Instructor `birthdate` values now use `MM-DD`, without a birth year. This supersedes
 full-date requirements for `instructors.csv` above. Both replacement and incremental imports require this format. Children's birthdates still use `YYYY-MM-DD`.
 See [instructor birthdays](instructor-birthdays.md) for schema and deployment notes.
+
+### Weekly ALA / Club program schedules
+
+New packages include `instructor_program_schedules.csv` with the header
+`instructor_ref,program,weekday,start_time,effective_from,name`.
+
+- `name`: class name from the source schedule, required (1–200 characters)
+  for new packages. Older packages without the name column are accepted and
+  display the program type until a named schedule is registered.
+
+- `program`: `ALA` or `CLUB`; `weekday`: 0 (Sunday) through 6 (Saturday).
+- `start_time`: JST HH:MM, on an hour or half-hour boundary.
+- `effective_from`: JST calendar date when the weekly rule begins. Each rule
+  continues indefinitely (one DB row, not generated dated rows) until staff
+  end it. Deleting a weekly rule preserves its past schedule version.
+- Ordinary bookings, makeup bookings, reserved monthly slots, and overlapping
+  recurring classes are conflicts. An absence or business closure suppresses
+  that day's visible program occurrence without changing the weekly rule.
+- The earlier optional `program` column in `instructor_absences.csv` is no
+  longer a way to import programs. Nonempty values are rejected with an
+  explicit instruction to convert using verified weekly schedule information;
+  a missing new file remains valid for older packages with no program rows.
+- The migration adds `InstructorProgramSchedule` without changing existing
+  data. Old `InstructorProgramSlot` rows remain read-only dated booking
+  blocks for compatibility, not implicitly promoted to an indefinite rule.
+  New full normalized imports replace both tables transactionally and populate
+  only the weekly table. No date-specific edit/delete UI is provided.

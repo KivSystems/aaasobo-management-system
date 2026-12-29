@@ -110,6 +110,13 @@ export const NewSubscriptionResponse = z.object({
   }),
 });
 
+export const BookingSummaryResponse = z.object({
+  rebookableCount: z.number().int().nonnegative(),
+  hasMonthlySelection: z.boolean(),
+  hasChildProfile: z.boolean(),
+});
+export type BookingSummaryResponse = z.infer<typeof BookingSummaryResponse>;
+
 export const RebookableClassesResponse = z
   .array(
     z.object({
@@ -119,8 +126,13 @@ export const RebookableClassesResponse = z
         .nullable()
         .describe("Rebookable until date"),
       classCode: z.string().describe("Class code"),
+      makeupCreditCount: z.number().int().positive().optional(),
+      makeupCreditImported: z.boolean().optional(),
       isFreeTrial: z.boolean().describe("Whether this is a free trial class"),
       subscription: SubscriptionResponse.nullable(),
+      isGroup: z.boolean().optional(),
+      groupPlan: SubscriptionResponse.shape.plan.optional(),
+      groupChildIds: z.array(z.number()).optional(),
     }),
   )
   .describe("List of rebookable classes");
@@ -137,6 +149,7 @@ export const UpcomingClassesResponse = z
         })
         .nullable()
         .describe("Instructor details"),
+      isGroup: z.boolean().optional(),
       attendingChildren: z
         .array(z.string())
         .describe("Names of attending children"),
@@ -147,6 +160,7 @@ export const UpcomingClassesResponse = z
 export const CustomerClassesResponse = z
   .array(
     z.object({
+      isGroup: z.boolean().optional(),
       classId: z.number().describe("Class ID"),
       start: z.iso.datetime().describe("Class start time"),
       end: z.string().describe("Class end time"),
@@ -175,7 +189,7 @@ export const ChildProfilesResponse = z
     z.object({
       id: z.number().describe("Child ID"),
       name: z.string().describe("Child name"),
-      birthdate: z.iso.datetime().describe("Child birthdate"),
+      birthdate: z.iso.datetime().nullable().describe("Child birthdate"),
       personalInfo: z
         .string()
         .nullable()

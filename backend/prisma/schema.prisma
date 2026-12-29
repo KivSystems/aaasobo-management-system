@@ -8,17 +8,17 @@ datasource db {
 }
 
 model Instructor {
-  id                  Int                       @id @default(autoincrement())
+  id                  Int                         @id @default(autoincrement())
   name                String
-  email               String                    @unique
+  email               String                      @unique
   password            String
-  classURL            String                    @unique
-  icon                String                    @unique
-  nickname            String                    @unique
-  meetingId           String                    @unique
-  passcode            String                    @unique
-  createdAt           DateTime                  @default(now())
-  birthdate           String                    @db.VarChar(5)
+  classURL            String                      @unique
+  icon                String                      @unique
+  nickname            String                      @unique
+  meetingId           String                      @unique
+  passcode            String                      @unique
+  createdAt           DateTime                    @default(now())
+  birthdate           String                      @db.VarChar(5)
   favoriteFood        String
   hobby               String
   lifeHistory         String
@@ -26,10 +26,12 @@ model Instructor {
   skill               String
   workingTime         String
   terminationAt       DateTime?
-  updatedAt           DateTime                  @default(now()) @updatedAt
+  updatedAt           DateTime                    @default(now()) @updatedAt
   englishBackground   Int // 0: non-native, 1: native-A, 2: native-B
   classes             Class[]
   instructorAbsences  InstructorAbsence[]
+  programSlots        InstructorProgramSlot[]
+  programSchedules    InstructorProgramSchedule[]
   instructorFees      InstructorFee[]
   instructorSchedules InstructorSchedule[]
   recurringClasses    RecurringClass[]
@@ -65,21 +67,48 @@ model InstructorTagAssignment {
 }
 
 model Customer {
-  id             Int            @id @default(autoincrement())
+  id             Int                 @id @default(autoincrement())
   name           String
-  email          String         @unique
+  email          String              @unique
   password       String
   prefecture     String
   emailVerified  DateTime?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-  hasSeenWelcome Boolean        @default(false)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  hasSeenWelcome Boolean             @default(false)
   terminationAt  DateTime?
   children       Child[]
   classes        Class[]
   subscription   Subscription[]
+  makeupCredits  MakeupCreditEntry[]
 
   @@index([terminationAt])
+}
+
+enum MakeupCreditKind {
+  imported
+  granted
+  reduced
+  booked
+}
+
+model MakeupCreditEntry {
+  id             Int                @id @default(autoincrement())
+  customerId     Int
+  customer       Customer           @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  kind           MakeupCreditKind
+  expiresAt      DateTime?
+  grantId        Int?               @unique
+  grant          MakeupCreditEntry? @relation("MakeupCreditGrant", fields: [grantId], references: [id], onDelete: Cascade)
+  offset         MakeupCreditEntry? @relation("MakeupCreditGrant")
+  bookingClassId Int?               @unique
+  adminId        Int?
+  requestKey     String?
+  note           String?
+  createdAt      DateTime           @default(now())
+
+  @@unique([customerId, requestKey])
+  @@index([customerId, id])
 }
 
 model Class {
@@ -96,6 +125,7 @@ model Class {
   createdAt        DateTime          @default(now())
   updatedAt        DateTime
   isFreeTrial      Boolean           @default(false)
+  isGroup          Boolean           @default(false)
   customer         Customer          @relation(fields: [customerId], references: [id])
   instructor       Instructor?       @relation(fields: [instructorId], references: [id])
   recurringClass   RecurringClass?   @relation(fields: [recurringClassId], references: [id])
@@ -132,6 +162,7 @@ model Plan {
   name              String
   description       String
   weeklyClassTimes  Int
+  twiceMonthly      Boolean        @default(false)
   createdAt         DateTime       @default(now())
   terminationAt     DateTime?
   updatedAt         DateTime       @default(now()) @updatedAt
@@ -142,20 +173,37 @@ model Plan {
 }
 
 model Subscription {
-  id             Int              @id @default(autoincrement())
-  planId         Int
-  customerId     Int
-  selectType     String           @unique
-  startAt        DateTime
-  endAt          DateTime?
-  class          Class[]
-  recurringClass RecurringClass[]
-  customer       Customer         @relation(fields: [customerId], references: [id])
-  plan           Plan             @relation(fields: [planId], references: [id])
+  id                Int                     @id @default(autoincrement())
+  planId            Int
+  customerId        Int
+  selectType        String                  @unique
+  startAt           DateTime
+  endAt             DateTime?
+  class             Class[]
+  recurringClass    RecurringClass[]
+  monthlySelections MonthlyClassSelection[]
+  customer          Customer                @relation(fields: [customerId], references: [id])
+  plan              Plan                    @relation(fields: [planId], references: [id])
 
   @@index([customerId])
   @@index([planId])
   @@index([customerId, planId])
+}
+
+model MonthlyClassSelection {
+  subscriptionId   Int
+  recurringClassId Int
+  month            DateTime
+  selectedDates    DateTime[]
+  shortageDates    DateTime[]
+  confirmedAt      DateTime     @default(now())
+  confirmedBy      Int
+  subscription     Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  recurringClass RecurringClass @relation(fields: [recurringClassId], references: [id], onDelete: Cascade)
+
+  @@id([recurringClassId, month])
+  @@index([subscriptionId])
 }
 
 model RecurringClass {
@@ -168,9 +216,11 @@ model RecurringClass {
   startAt                  DateTime?
   endAt                    DateTime?
   classes                  Class[]
+  monthlySelections        MonthlyClassSelection[]
   instructor               Instructor?                @relation(fields: [instructorId], references: [id])
   subscription             Subscription?              @relation(fields: [subscriptionId], references: [id])
   recurringClassAttendance RecurringClassAttendance[]
+  isGroup                  Boolean                    @default(false)
 
   @@index([instructorId, endAt])
   @@index([subscriptionId, endAt])
@@ -257,6 +307,39 @@ model InstructorAbsence {
   @@index([absentAt])
 }
 
+enum InstructorProgram {
+  CLUB
+  ALA
+}
+
+// Legacy dated blocks from the pre-weekly import format; read-only compatibility.
+model InstructorProgramSlot {
+  instructorId Int
+  dateTime     DateTime
+  program      InstructorProgram
+  instructor   Instructor        @relation(fields: [instructorId], references: [id], onDelete: Cascade)
+
+  @@id([instructorId, dateTime])
+  @@index([dateTime])
+}
+
+// One weekly rule, not one row per occurrence. Versions preserve old calendars.
+model InstructorProgramSchedule {
+  id            Int               @id @default(autoincrement())
+  instructorId  Int
+  program       InstructorProgram
+  name          String?
+  weekday       Int
+  startTime     DateTime          @db.Time(6)
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  instructor    Instructor        @relation(fields: [instructorId], references: [id], onDelete: Cascade)
+
+  @@unique([instructorId, weekday, startTime, effectiveFrom], map: "InstructorProgramSchedule_instructorId_weekday_startTime_ef_key")
+  @@index([instructorId, effectiveTo])
+  @@index([effectiveTo])
+}
+
 model InstructorFee {
   id                     Int        @id @default(autoincrement())
   instructorId           Int
@@ -320,6 +403,7 @@ model MessageBoardPost {
 }
 
 enum Status {
+  reservedMonthly
   booked
   completed
   canceledByCustomer

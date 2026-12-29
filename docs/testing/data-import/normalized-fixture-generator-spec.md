@@ -165,6 +165,8 @@ Field rules:
 - `is_free_trial`: `false`
 - `class_code`: short deterministic unique string (stable for same inputs)
 
+Pilot twice-monthly plans are the exception: future unconfirmed weekly occurrences through the end of the month after `completed-until` are generated as `reservedMonthly` with empty rebooking deadlines and matching attendance rows. This is a snapshot as of the end of `completed-until` (JST); regenerate before import if the snapshot changes. The importer inserts these rows as supplied, rather than creating reservations from the recurring classes after insertion.
+
 ## Other Files
 
 Generator should also emit:

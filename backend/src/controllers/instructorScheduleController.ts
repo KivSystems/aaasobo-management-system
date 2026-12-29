@@ -19,6 +19,7 @@ import {
   InstructorIdParams,
   AvailableSlotsQuery,
   InstructorAvailableSlotsQuery,
+  InstructorCalendarSlotsQuery,
   CreateScheduleRequest,
   CreateSlotRequest,
   InstructorScheduleParams,
@@ -136,17 +137,18 @@ export const getInstructorAvailableSlotsController = async (
 };
 
 export const getInstructorCalendarSlotsController = async (
-  req: RequestWith<InstructorIdParams, {}, InstructorAvailableSlotsQuery>,
+  req: RequestWith<InstructorIdParams, {}, InstructorCalendarSlotsQuery>,
   res: Response,
 ) => {
   try {
-    const { start, end, timezone } = req.query;
+    const { start, end, timezone, includeCanceled } = req.query;
 
     const calendarSlots = await getInstructorCalendarSlots(
       req.params.id,
       start,
       end,
       timezone,
+      includeCanceled === "true",
     );
 
     res.status(200).json({

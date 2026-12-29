@@ -256,3 +256,15 @@
     }
   }
 }
+
+.childHousehold {
+  min-width: 0;
+  margin: 0 0 0.65rem;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-bottom: 0.35rem;
+    font-weight: 600;
+  }
+}

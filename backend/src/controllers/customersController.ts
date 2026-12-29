@@ -19,6 +19,7 @@ import {
   declineFreeTrialClass,
   getCustomerClasses,
   getRebookableClasses,
+  getRebookableClassCount,
   getUpcomingClasses,
 } from "../services/classesService";
 import {
@@ -30,6 +31,7 @@ import {
   resendVerificationEmail,
   sendVerificationEmail,
 } from "../lib/email/mail";
+import { hasMonthlyClassSelections } from "../services/monthlyClassSelectionService";
 import { prisma } from "../../prisma/prismaClient";
 import { deleteChild, registerChild } from "../services/childrenService";
 import { getChildProfiles } from "../services/childrenService";
@@ -265,6 +267,30 @@ export const registerSubscriptionController = async (
     res.status(200).json({ newSubscription });
   } catch (error) {
     res.status(500).json({ error });
+  }
+};
+
+export const getBookingSummaryController = async (
+  req: RequestWithParams<CustomerIdParams>,
+  res: Response,
+) => {
+  const customerId = req.params.id;
+  const now = new Date();
+  try {
+    const [rebookableCount, hasMonthlySelection, childCount] =
+      await Promise.all([
+        getRebookableClassCount(customerId, now),
+        hasMonthlyClassSelections(customerId, now),
+        prisma.child.count({ where: { customerId } }),
+      ]);
+    res.status(200).json({
+      rebookableCount,
+      hasMonthlySelection,
+      hasChildProfile: childCount > 0,
+    });
+  } catch (error) {
+    console.error("Error getting booking summary", error);
+    res.sendStatus(500);
   }
 };
 

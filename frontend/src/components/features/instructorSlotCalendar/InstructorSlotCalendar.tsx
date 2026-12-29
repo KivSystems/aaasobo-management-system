@@ -38,6 +38,7 @@ type SlotCalendarEvent = {
     | "none";
   extendedProps: {
     slotType: InstructorCalendarSlotType;
+    program?: InstructorCalendarSlot["program"];
     classId?: number;
   };
 };
@@ -47,6 +48,7 @@ type InstructorSlotCalendarProps = {
   getClassDetailUrl: (classId: number) => string;
   headerRight?: ReactNode;
   refreshKey?: number;
+  includeCanceled?: boolean;
   calendarOptions?: Partial<CalendarOptions>;
 };
 
@@ -59,7 +61,9 @@ const SLOT_LABELS: Record<InstructorCalendarSlotType, string> = {
   rebooked: "Booked",
   completed: "Done",
   absence: "Absent",
+  program: "Program",
   canceledByInstructor: "Canceled",
+  canceledByAdmin: "Canceled",
 };
 
 const SLOT_LABELS_JA: Record<InstructorCalendarSlotType, string> = {
@@ -69,7 +73,9 @@ const SLOT_LABELS_JA: Record<InstructorCalendarSlotType, string> = {
   rebooked: "予約済み",
   completed: "完了",
   absence: "欠勤",
+  program: "開催枠",
   canceledByInstructor: "キャンセル済み",
+  canceledByAdmin: "キャンセル済み",
 };
 
 const SLOT_SYMBOLS: Record<InstructorCalendarSlotType, string> = {
@@ -79,7 +85,9 @@ const SLOT_SYMBOLS: Record<InstructorCalendarSlotType, string> = {
   rebooked: "●",
   completed: "✓",
   absence: "−",
+  program: "◆",
   canceledByInstructor: "×",
+  canceledByAdmin: "×",
 };
 
 const CLICKABLE_SLOT_TYPES: InstructorCalendarSlotType[] = [
@@ -87,6 +95,7 @@ const CLICKABLE_SLOT_TYPES: InstructorCalendarSlotType[] = [
   "rebooked",
   "completed",
   "canceledByInstructor",
+  "canceledByAdmin",
 ];
 
 const formatJSTDate = (date: Date) => {
@@ -110,6 +119,7 @@ const buildSlotEvent = (slot: InstructorCalendarSlot): SlotCalendarEvent => ({
   display: slot.slotType === "businessEvent" ? "background" : "auto",
   extendedProps: {
     slotType: slot.slotType,
+    program: slot.program,
     classId: slot.classId,
   },
 });
@@ -119,6 +129,7 @@ export default function InstructorSlotCalendar({
   getClassDetailUrl,
   headerRight,
   refreshKey = 0,
+  includeCanceled = false,
   calendarOptions,
 }: InstructorSlotCalendarProps) {
   const router = useRouter();
@@ -126,6 +137,8 @@ export default function InstructorSlotCalendar({
   const [businessEventLegend, setBusinessEventLegend] = useState<
     { event: string; color: string }[]
   >([]);
+
+  const [loadError, setLoadError] = useState(false);
 
   const fetchCalendarEvents = useCallback(
     async (info: EventSourceFuncArg) => {
@@ -139,8 +152,10 @@ export default function InstructorSlotCalendar({
           instructorId,
           startStr,
           endStr,
+          includeCanceled,
         );
 
+        setLoadError(false);
         const seenEvents = new Set<string>();
         setBusinessEventLegend(
           response.data
@@ -158,11 +173,12 @@ export default function InstructorSlotCalendar({
         return response.data.map(buildSlotEvent);
       } catch (error) {
         console.error("Failed to fetch instructor calendar slots:", error);
+        setLoadError(true);
         setBusinessEventLegend([]);
         return [];
       }
     },
-    [instructorId],
+    [instructorId, includeCanceled],
   );
 
   const handleEventClick = useCallback(
@@ -197,9 +213,10 @@ export default function InstructorSlotCalendar({
           ? eventInfo.event.title
           : "";
       const labels = language === "ja" ? SLOT_LABELS_JA : SLOT_LABELS;
-      const compactLabel = titleText
-        ? `${labels[slotType]} - ${titleText}`
-        : labels[slotType];
+      const compactLabel =
+        slotType !== "program" && titleText
+          ? `${labels[slotType]} - ${titleText}`
+          : titleText || labels[slotType];
 
       return (
         <div
@@ -221,6 +238,13 @@ export default function InstructorSlotCalendar({
 
   return (
     <>
+      {loadError && (
+        <p role="alert">
+          {language === "ja"
+            ? "クラスを読み込めませんでした。もう一度お試しください。"
+            : "Could not load classes. Please try again."}
+        </p>
+      )}
       <Calendar
         key={refreshKey}
         height="auto"
@@ -242,9 +266,20 @@ export default function InstructorSlotCalendar({
             rebooked: styles.slotBooked,
             completed: styles.slotCompleted,
             canceledByInstructor: styles.slotCanceled,
+            canceledByAdmin: styles.slotCanceled,
             absence: styles.slotAbsent,
+            program: styles.slotProgram,
           };
 
+          if (slotType === "program") {
+            return [
+              styles.calendarEvent,
+              styles.slotProgram,
+              arg.event.extendedProps.program === "CLUB"
+                ? styles.slotClub
+                : styles.slotAla,
+            ];
+          }
           return [styles.calendarEvent, classMap[slotType as TimedSlotType]];
         }}
         selectable={false}

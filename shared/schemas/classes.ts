@@ -24,6 +24,15 @@ export const RebookClassRequest = z.object({
     .min(1, "At least one child ID is required"),
 });
 
+export const BookWithMakeupCreditRequest = RebookClassRequest.extend({
+  dateTime: z.iso.datetime({ offset: true }),
+  requestId: z.uuid(),
+});
+
+export type BookWithMakeupCreditRequest = z.infer<
+  typeof BookWithMakeupCreditRequest
+>;
+
 export const CreateClassesForMonthRequest = z.object({
   year: z
     .number()

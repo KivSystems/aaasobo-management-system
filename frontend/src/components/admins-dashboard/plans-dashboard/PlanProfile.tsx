@@ -219,7 +219,12 @@ function PlanProfile({
               <div className={styles.insideContainer}>
                 <CalendarIcon className={styles.icon} />
                 <div>
-                  {isEditing ? (
+                  {latestPlan.twiceMonthly ? (
+                    <>
+                      <p>授業回数</p>
+                      <h4 className={styles.weeklyClassTimes__text}>月2回</h4>
+                    </>
+                  ) : isEditing ? (
                     <>
                       <p>
                         週ごとの授業時間{" "}
