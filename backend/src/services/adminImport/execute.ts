@@ -872,6 +872,13 @@ export function validateNormalizedImportFiles(
       "plan_ref",
       row.data.plan_ref,
     );
+    assertRequired(
+      issues,
+      "subscriptions.csv",
+      row.rowNumber,
+      "select_type",
+      row.data.select_type,
+    );
     assertRefFormat(
       issues,
       "subscriptions.csv",
@@ -917,6 +924,25 @@ export function validateNormalizedImportFiles(
       "instructor_ref",
       row.data.instructor_ref,
     );
+    // These are non-null unique strings in the Instructor table. In particular,
+    // an empty icon is stored as "", not SQL NULL, and multiple empty icons
+    // would otherwise bypass assertUnique and fail during insertion.
+    for (const column of [
+      "email",
+      "class_url",
+      "icon",
+      "nickname",
+      "meeting_id",
+      "passcode",
+    ] as const) {
+      assertRequired(
+        issues,
+        "instructors.csv",
+        row.rowNumber,
+        column,
+        row.data[column],
+      );
+    }
     assertRefFormat(
       issues,
       "instructors.csv",
@@ -1687,6 +1713,13 @@ export function validateNormalizedImportFiles(
     parsed["subscriptions.csv"],
     ["subscription_ref"],
     "subscription_ref",
+  );
+  assertUnique(
+    issues,
+    "subscriptions.csv",
+    parsed["subscriptions.csv"],
+    ["select_type"],
+    "select_type",
   );
   assertUnique(
     issues,
