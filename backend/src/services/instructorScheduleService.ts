@@ -456,6 +456,7 @@ export const getInstructorCalendarSlots = async (
   startDate: string,
   endDate: string,
   timezone: string,
+  includeCanceled = false,
 ): Promise<InstructorCalendarSlot[]> => {
   try {
     if (timezone !== "Asia/Tokyo") {
@@ -496,7 +497,15 @@ export const getInstructorCalendarSlots = async (
               lt: jst(endDate),
             },
             status: {
-              in: ["booked", "rebooked", "completed", "reservedMonthly"],
+              in: [
+                "booked",
+                "rebooked",
+                "completed",
+                "reservedMonthly",
+                ...(includeCanceled
+                  ? (["canceledByInstructor", "canceledByAdmin"] as const)
+                  : []),
+              ],
             },
           },
           include: {
@@ -544,7 +553,11 @@ export const getInstructorCalendarSlots = async (
       occupiedDateTimes.add(absence.absentAt.toISOString());
     }
     for (const classItem of classes) {
-      if (classItem.dateTime) {
+      if (
+        classItem.dateTime &&
+        classItem.status !== "canceledByInstructor" &&
+        classItem.status !== "canceledByAdmin"
+      ) {
         occupiedDateTimes.add(classItem.dateTime.toISOString());
       }
     }
@@ -627,12 +640,21 @@ export const getInstructorCalendarSlots = async (
     }));
 
     const statusColorMap: Record<
-      Extract<Status, "booked" | "rebooked" | "completed">,
+      Extract<
+        Status,
+        | "booked"
+        | "rebooked"
+        | "completed"
+        | "canceledByInstructor"
+        | "canceledByAdmin"
+      >,
       string
     > = {
       booked: UPCOMING_CLASS_COLOR,
       rebooked: UPCOMING_CLASS_COLOR,
       completed: COMPLETED_CLASS_COLOR,
+      canceledByInstructor: CANCELED_CLASS_COLOR,
+      canceledByAdmin: CANCELED_CLASS_COLOR,
     };
 
     const classSlots = classes
@@ -652,7 +674,7 @@ export const getInstructorCalendarSlots = async (
               .join(", ") || "Class",
           color:
             statusColorMap[classItem.status as keyof typeof statusColorMap],
-          slotType: classItem.status as "booked" | "rebooked" | "completed",
+          slotType: classItem.status as keyof typeof statusColorMap,
           classId: classItem.id,
         };
       });

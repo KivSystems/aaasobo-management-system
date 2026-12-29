@@ -28,6 +28,7 @@ import {
   EnglishBackgroundParams,
   AvailableSlotsQuery,
   InstructorAvailableSlotsQuery,
+  InstructorCalendarSlotsQuery,
   AvailableSlotsResponse,
   InstructorAvailableSlotsResponse,
   InstructorCalendarSlotsResponse,
@@ -466,7 +467,7 @@ const calendarClassesConfig = {
 const calendarSlotsConfig = {
   method: "get" as const,
   paramsSchema: InstructorIdParams,
-  querySchema: InstructorAvailableSlotsQuery,
+  querySchema: InstructorCalendarSlotsQuery,
   middleware: [
     verifyAuthentication(AUTH_ROLES.AI, {
       requireIdCheck: AUTH_ROLES.I,
