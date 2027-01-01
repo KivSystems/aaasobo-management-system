@@ -662,7 +662,7 @@ describe("POST /classes/create-classes", () => {
     ]);
   });
 
-  it("skips a legacy weekly Sunday rule without requiring Sunday Schedule rows", async () => {
+  it("generates Sunday classes only when an explicit regular event overrides the default", async () => {
     const admin = await createAdmin();
     const customer = await createCustomer();
     const instructor = await createInstructor();
@@ -680,17 +680,22 @@ describe("POST /classes/create-classes", () => {
         recurringClassAttendance: { create: { childrenId: child.id } },
       },
     });
-    expect(await prisma.schedule.count()).toBe(0);
+    const regular = await createEvent({
+      name: "Regular Class Day",
+      color: "#FFFFFF",
+    });
+    await createSchedule(regular.id, new Date("2030-01-06"));
     await request(server)
       .post("/classes/create-classes")
       .set("Cookie", await generateAuthCookie(admin.id, "admin"))
       .send({ year: 2030, month: "January" })
       .expect(201);
-    expect(
-      await prisma.class.count({
-        where: { recurringClassId: recurringClass.id },
-      }),
-    ).toBe(0);
+    const classes = await prisma.class.findMany({
+      where: { recurringClassId: recurringClass.id },
+    });
+    expect(classes.map(({ dateTime }) => dateTime?.toISOString())).toEqual([
+      "2030-01-05T23:30:00.000Z",
+    ]);
   });
 
   it("uses no-class event names when generating classes for month", async () => {

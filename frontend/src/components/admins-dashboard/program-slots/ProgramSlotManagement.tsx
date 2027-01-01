@@ -1,6 +1,5 @@
 "use client";
 
-import { isWeeklyClosedWeekday } from "@shared/utils/businessCalendar";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { TrashIcon } from "@heroicons/react/24/outline";
 import type {
@@ -215,13 +214,11 @@ export default function ProgramSlotManagement({
                     updateRegistration({ weekday: Number(e.target.value) })
                   }
                 >
-                  {WEEKDAYS.filter((day) => !isWeeklyClosedWeekday(day)).map(
-                    (day) => (
-                      <option key={day} value={day}>
-                        {DAYS[day]}曜日
-                      </option>
-                    ),
-                  )}
+                  {WEEKDAYS.map((day) => (
+                    <option key={day} value={day}>
+                      {DAYS[day]}曜日
+                    </option>
+                  ))}
                 </select>
               </label>
               <label>

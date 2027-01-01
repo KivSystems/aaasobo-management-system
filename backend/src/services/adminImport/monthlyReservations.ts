@@ -1,6 +1,6 @@
 import {
-  isWeeklyClosedDate,
   isClosureEvent,
+  useWeeklyClosure,
 } from "../../../../shared/utils/businessCalendar";
 import { getJstMonthRange, toJstDateKey } from "../../utils/dateUtils";
 
@@ -97,13 +97,9 @@ export function appendMonthlyReservations(input: Input, now: Date) {
   if (!monthlySubs.size) return;
   const [year, month] = toJstDateKey(now).split("-").map(Number);
   const { end } = getJstMonthRange(year, month);
-  const closedEvents = new Set(
-    input.events.filter((e) => isClosureEvent(e.name)).map((e) => e.event_ref),
-  );
-  const closedDates = new Set(
-    input.schedules
-      .filter((s) => closedEvents.has(s.event_ref))
-      .map((s) => s.date),
+  const eventNames = new Map(input.events.map((e) => [e.event_ref, e.name]));
+  const eventsByDate = new Map(
+    input.schedules.map((s) => [s.date, eventNames.get(s.event_ref)]),
   );
   const blocked = new Set(
     input.instructorAbsences.map((a) =>
@@ -150,9 +146,10 @@ export function appendMonthlyReservations(input: Input, now: Date) {
       const dateKey = toJstDateKey(date);
       const local = new Date(time + 9 * 60 * 60 * 1000);
       const key = slotKey(recurring.instructor_ref, time);
+      const eventName = eventsByDate.get(dateKey);
       if (
-        isWeeklyClosedDate(dateKey) ||
-        closedDates.has(dateKey) ||
+        useWeeklyClosure(dateKey, eventName) ||
+        isClosureEvent(eventName) ||
         blocked.has(key)
       )
         continue;

@@ -93,6 +93,14 @@ export const getSchedulesByEventNameAndDate = async (
   tx: Prisma.TransactionClient = prisma,
 ) => {
   try {
+    if (eventName === NO_CLASS_EVENT_NAME) {
+      const schedules = await getEffectiveBusinessSchedules(
+        start.toISOString().slice(0, 10),
+        end.toISOString().slice(0, 10),
+        tx,
+      );
+      return schedules.filter((schedule) => schedule.event.name === eventName);
+    }
     return await tx.schedule.findMany({
       where: {
         event: {
@@ -116,20 +124,21 @@ export const getSchedulesByEventNameAndDate = async (
   }
 };
 
-// Build the displayed calendar for a JST date-only range without storing Sundays.
+// Retrieve effective events for a JST date-only range without storing Sundays.
 export async function getEffectiveBusinessSchedules(
   startDate: string,
   endDate: string,
+  tx: Prisma.TransactionClient = prisma,
 ) {
   const start = new Date(startDate);
   const end = new Date(endDate);
   const [stored, noClass] = await Promise.all([
-    prisma.schedule.findMany({
+    tx.schedule.findMany({
       where: { date: { gte: start, lt: end } },
       include: { event: true },
       orderBy: { date: "asc" },
     }),
-    prisma.event.findUnique({ where: { name: NO_CLASS_EVENT_NAME } }),
+    tx.event.findUnique({ where: { name: NO_CLASS_EVENT_NAME } }),
   ]);
   const byDate = new Map(
     stored.map(({ date, event }) => [

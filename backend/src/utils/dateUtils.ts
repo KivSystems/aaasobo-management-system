@@ -1,5 +1,3 @@
-import { isWeeklyClosedDate } from "../../../shared/utils/businessCalendar";
-
 type Day = "Sun" | "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat";
 
 export const days: Day[] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -58,11 +56,6 @@ export function toJstDateKey(date: Date): string {
   return new Date(date.getTime() + JAPAN_TIME_DIFF * HOURS_IN_MILLISECONDS)
     .toISOString()
     .slice(0, 10);
-}
-
-/** A class instant falls on a fixed weekly closure in JST. */
-export function isWeeklyClosedInstant(date: Date): boolean {
-  return isWeeklyClosedDate(toJstDateKey(date));
 }
 
 /** Encode the current JST calendar date as a UTC-midnight date-only value. */

@@ -1,4 +1,3 @@
-import { isWeeklyClosedWeekday } from "../../../shared/utils/businessCalendar";
 import { ClassChangeActor } from "../../../shared/schemas/classChangeHistory";
 import { recordClassChange } from "./classChangeHistoryService";
 import { loadRecurringClassConflictChecker } from "./recurringClassConflictService";
@@ -13,7 +12,6 @@ import { prisma } from "../../prisma/prismaClient";
 import { Prisma, RecurringClass, Class } from "@prisma/client";
 import {
   getJstDateAtUtcMidnight,
-  isWeeklyClosedInstant,
   toJstDateKey,
   JAPAN_TIME_DIFF,
   nDaysLater,
@@ -197,7 +195,6 @@ async function findAvailableInstructorSlot(
   startTime: string,
   effectiveDate: Date,
 ) {
-  if (isWeeklyClosedWeekday(weekday)) return null;
   return await tx.instructorSlot.findFirst({
     where: {
       weekday,
@@ -390,7 +387,6 @@ async function filterNoClassDates(
   tx: Prisma.TransactionClient,
   dates: Date[],
 ): Promise<Date[]> {
-  dates = dates.filter((date) => !isWeeklyClosedInstant(date));
   if (dates.length === 0) {
     return dates;
   }

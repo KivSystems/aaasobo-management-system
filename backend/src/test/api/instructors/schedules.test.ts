@@ -378,7 +378,7 @@ describe("GET /instructors/:id/available-slots - Active Schedule", () => {
       .query({ start: "2025-07-01", end: "2025-07-08", timezone: "Asia/Tokyo" })
       .expect(200);
 
-    // Every working day is covered; Sunday is excluded even if a slot exists.
+    // All weekdays covered from startDate onwards in JST
     expect(response.body.data).toEqual([
       { dateTime: jst`2025-07-01 11:00` },
       { dateTime: jst`2025-07-01 12:00` },
@@ -386,6 +386,7 @@ describe("GET /instructors/:id/available-slots - Active Schedule", () => {
       { dateTime: jst`2025-07-03 14:00` },
       { dateTime: jst`2025-07-04 15:00` },
       { dateTime: jst`2025-07-05 16:00` },
+      { dateTime: jst`2025-07-06 09:00` },
       { dateTime: jst`2025-07-07 10:00` },
     ]);
   });
@@ -414,6 +415,7 @@ describe("GET /instructors/:id/available-slots - Active Schedule", () => {
       { dateTime: jst`2025-07-10 14:00` },
       { dateTime: jst`2025-07-11 15:00` },
       { dateTime: jst`2025-07-12 16:00` },
+      { dateTime: jst`2025-07-13 09:00` },
       { dateTime: jst`2025-07-14 10:00` },
     ]);
   });
@@ -508,6 +510,7 @@ describe("GET /instructors/:id/available-slots - Schedule End Date", () => {
       { dateTime: jst`2025-07-03 16:30` },
       { dateTime: jst`2025-07-04 20:00` },
       { dateTime: jst`2025-07-05 23:30` },
+      { dateTime: jst`2025-07-06 00:00` },
       { dateTime: jst`2025-07-07 03:30` },
       { dateTime: jst`2025-07-07 06:30` },
       { dateTime: jst`2025-07-08 09:30` },
@@ -539,6 +542,7 @@ describe("GET /instructors/:id/available-slots - Schedule End Date", () => {
 
     expect(response.body.data).toEqual([
       { dateTime: jst`2025-07-05 23:30` },
+      { dateTime: jst`2025-07-06 00:00` },
       { dateTime: jst`2025-07-07 03:30` },
       { dateTime: jst`2025-07-07 06:30` },
       { dateTime: jst`2025-07-08 09:30` },
@@ -576,6 +580,7 @@ describe("GET /instructors/:id/available-slots - Schedule End Date", () => {
       { dateTime: jst`2025-07-03 16:30` },
       { dateTime: jst`2025-07-04 20:00` },
       { dateTime: jst`2025-07-05 23:30` },
+      { dateTime: jst`2025-07-06 00:00` },
       { dateTime: jst`2025-07-07 03:30` },
       { dateTime: jst`2025-07-07 06:30` },
       { dateTime: jst`2025-07-08 09:30` },
@@ -583,6 +588,7 @@ describe("GET /instructors/:id/available-slots - Schedule End Date", () => {
       { dateTime: jst`2025-07-10 16:30` },
       { dateTime: jst`2025-07-11 20:00` },
       { dateTime: jst`2025-07-12 23:30` },
+      { dateTime: jst`2025-07-13 00:00` },
       { dateTime: jst`2025-07-14 03:30` },
       { dateTime: jst`2025-07-14 06:30` },
     ]);
@@ -612,6 +618,7 @@ describe("GET /instructors/:id/available-slots - Schedule End Date", () => {
       { dateTime: jst`2025-07-10 16:30` },
       { dateTime: jst`2025-07-11 20:00` },
       { dateTime: jst`2025-07-12 23:30` },
+      { dateTime: jst`2025-07-13 00:00` },
       { dateTime: jst`2025-07-14 03:30` },
       { dateTime: jst`2025-07-14 06:30` },
     ]);
@@ -967,7 +974,6 @@ describe("GET /instructors/available-slots - All Available Slots", () => {
       effectiveTo: null,
       timezone: "Asia/Tokyo",
     });
-    await createInstructorSlot(schedule1.id, 0, new Date(time`10:00`)); // Sunday is never bookable
     await createInstructorSlot(schedule1.id, 1, new Date(time`10:00`));
     await createInstructorSlot(schedule1.id, 1, new Date(time`11:00`));
 
@@ -1004,7 +1010,7 @@ describe("GET /instructors/available-slots - All Available Slots", () => {
       .get("/instructors/available-slots")
       .set("Cookie", authCookie)
       .query({
-        start: "2025-08-03",
+        start: "2025-08-04",
         end: "2025-08-05",
         timezone: "Asia/Tokyo",
         englishBackground: EnglishBackground.NonNative,

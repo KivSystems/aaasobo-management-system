@@ -180,13 +180,18 @@ describe("POST /recurring-classes", () => {
     },
   );
 
-  it("rejects a Sunday recurrence even when the instructor has a matching slot and no Schedule row", async () => {
+  it("allows a Sunday recurrence and generates classes on explicitly open Sundays", async () => {
     const cookie = await createAdminAuthCookie();
     const f = await setupCore({
       slotWeekday: 0,
       slotStartTime: "10:00",
       slotEffectiveFrom: new Date("2025-01-01"),
     });
+    const regular = await createEvent({
+      name: "Regular Class Day",
+      color: "#FFFFFF",
+    });
+    await createSchedule(regular.id, new Date("2025-01-05"));
     await request(server)
       .post("/recurring-classes")
       .set("Cookie", cookie)
@@ -200,13 +205,16 @@ describe("POST /recurring-classes", () => {
         startDate: "2025-01-05",
         timezone: "Asia/Tokyo",
       })
-      .expect(400);
+      .expect(201);
     expect(
       await prisma.recurringClass.count({
         where: { subscriptionId: f.subscription.id },
       }),
-    ).toBe(0);
-    expect(await prisma.class.count()).toBe(0);
+    ).toBe(1);
+    const classes = await prisma.class.findMany();
+    expect(classes.map(({ dateTime }) => dateTime?.toISOString())).toEqual([
+      "2025-01-05T01:00:00.000Z",
+    ]);
   });
 
   it("succeed creating recurring class when slot exists", async () => {

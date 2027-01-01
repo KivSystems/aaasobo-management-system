@@ -84,41 +84,6 @@ describe("weekly admin program schedule management", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("rejects Sunday program registration and direct rebooking even with a legacy instructor slot", async () => {
-    const cookie = await createAdminAuthCookie();
-    const instructor = await createInstructor();
-    const schedule = await createInstructorSchedule(instructor.id, {
-      effectiveFrom: new Date("2026-01-01"),
-      effectiveTo: null,
-      timezone: "Asia/Tokyo",
-    });
-    await createInstructorSlot(
-      schedule.id,
-      0,
-      new Date("1970-01-01T17:00:00Z"),
-    );
-    await request(server)
-      .post(endpoint)
-      .set("Cookie", cookie)
-      .send({ schedule: { ...rule(instructor.id), weekday: 0 } })
-      .expect(400);
-    expect(await prisma.instructorProgramSchedule.count()).toBe(0);
-    expect(
-      await getAllAvailableSlots("2027-05-02", "2027-05-03", "Asia/Tokyo"),
-    ).toEqual([]);
-    expect(
-      await getAvailableSlotsByType("2027-05-02", "2027-05-03", "Asia/Tokyo", [
-        instructor.englishBackground,
-      ]),
-    ).toEqual([]);
-    const rebook = await rebookingRequest(
-      cookie,
-      instructor.id,
-      at("2027-05-02"),
-    );
-    await rebook().expect(400, { errorType: "instructor unavailable" });
-  });
-
   it("stores one weekly rule and preserves history when deleted and registered again", async () => {
     let cookie = await createAdminAuthCookie();
     const instructor = await createInstructor();

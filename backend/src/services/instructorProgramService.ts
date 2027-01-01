@@ -1,4 +1,3 @@
-import { isWeeklyClosedWeekday } from "../../../shared/utils/businessCalendar";
 import { prisma } from "../../prisma/prismaClient";
 import type {
   ProgramSlotChangeRequest,
@@ -108,11 +107,6 @@ export async function changeProgramSlots(request: ProgramSlotChangeRequest) {
     }
 
     const { schedule } = request;
-    if (isWeeklyClosedWeekday(schedule.weekday))
-      throw new ProgramSlotError(
-        "日曜日は休業日のため開催スケジュールを登録できません。",
-        400,
-      );
     await lockWeeklySlots(tx, [
       weeklySlotLockKey(
         schedule.instructorId,

@@ -1,7 +1,4 @@
-import {
-  isWeeklyClosedDate,
-  isClosureEvent,
-} from "../../../shared/utils/businessCalendar";
+import { isClosureEvent } from "../../../shared/utils/businessCalendar";
 import { getEffectiveBusinessSchedules } from "./scheduleService";
 import { getProgramOccurrences } from "./programScheduleOccurrences";
 import type { InstructorCalendarSlot } from "../../../shared/schemas/instructors";
@@ -1104,7 +1101,6 @@ const generateInstructorSlots = (
 
   for (let current = start; current < end; current = nDaysLater(1, current)) {
     const currentDateStr = extractDate(current);
-    if (isWeeklyClosedDate(currentDateStr)) continue;
 
     const effectiveSchedule = findEffectiveSchedule(schedules, currentDateStr);
     if (!effectiveSchedule) {

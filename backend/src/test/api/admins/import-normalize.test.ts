@@ -1589,15 +1589,22 @@ describe("Monthly reservations import", () => {
       ...rows.instructorSchedules[0],
       weekday: "0",
     });
+    rows.events.push({ event_ref: "EV0002", name: "Regular Class Day" });
+    rows.schedules.push({ event_ref: "EV0002", date: "2027-01-10" });
     appendMonthlyReservations(rows, new Date("2026-12-28T00:00:00+09:00"));
     expect(
       rows.classes
         .filter((c) => c.status === "reservedMonthly")
         .map((c) => c.date_time),
-    ).toEqual(["2026-12-28T00:00:00.000Z", "2027-01-25T00:00:00.000Z"]);
+    ).toEqual([
+      "2026-12-28T00:00:00.000Z",
+      "2027-01-25T00:00:00.000Z",
+      "2027-01-10T00:00:00.000Z",
+    ]);
     expect(rows.classAttendance).toEqual([
       { class_ref: "CL0002", child_ref: "CH0001" },
       { class_ref: "CL0003", child_ref: "CH0001" },
+      { class_ref: "CL0004", child_ref: "CH0001" },
     ]);
   });
 

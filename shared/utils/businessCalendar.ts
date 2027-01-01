@@ -4,14 +4,8 @@ export const REBOOKABLE_NO_CLASS_EVENT_NAME =
   "お休み振替対象日 / No Class (Rebookable)";
 export const NO_CLASS_EVENT_COLOR = "#FAD7CD";
 
-export function isWeeklyClosedWeekday(weekday: number): boolean {
-  return weekday === 0;
-}
-
 export function isWeeklyClosedDate(dateKey: string): boolean {
-  return isWeeklyClosedWeekday(
-    new Date(`${dateKey}T00:00:00.000Z`).getUTCDay(),
-  );
+  return new Date(`${dateKey}T00:00:00.000Z`).getUTCDay() === 0;
 }
 
 export function isClosureEvent(name: string | undefined): boolean {
@@ -20,11 +14,10 @@ export function isClosureEvent(name: string | undefined): boolean {
   );
 }
 
-// Explicit closure classifications retain their color; a regular/theme event
-// cannot reopen a fixed weekly closure.
+// Explicit events always win. An unconfigured Sunday defaults to No Class.
 export function useWeeklyClosure(
   dateKey: string,
   eventName: string | undefined,
 ): boolean {
-  return isWeeklyClosedDate(dateKey) && !isClosureEvent(eventName);
+  return eventName === undefined && isWeeklyClosedDate(dateKey);
 }

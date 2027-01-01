@@ -8,15 +8,13 @@ import {
   createInstructorSchedule,
   createInstructorSlot,
   createChild,
-  nextWorkingInstant,
 } from "../testUtils";
 
 async function fixture() {
   const customer = await createCustomer();
-  const date = new Date();
-  date.setUTCDate(date.getUTCDate() + 7);
-  date.setUTCHours(12, 0, 0, 0);
-  const targetDate = nextWorkingInstant(date);
+  const targetDate = new Date();
+  targetDate.setUTCDate(targetDate.getUTCDate() + 7);
+  targetDate.setUTCHours(12, 0, 0, 0);
   const expiry = new Date(targetDate.getTime() + 86400000);
   const instructors = await Promise.all([
     createInstructor(),

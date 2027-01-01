@@ -6,6 +6,8 @@ import {
   createAdminAuthCookie,
   createChild,
   createCustomer,
+  createEvent,
+  createSchedule,
   createInstructor,
   createInstructorAbsence,
   createInstructorSchedule,
@@ -95,7 +97,7 @@ async function setupMonthlyClass() {
 afterEach(() => vi.useRealTimers());
 
 describe("twice-monthly regular class bookings", () => {
-  it("does not generate monthly reservations or shortage credits for a legacy Sunday rule", async () => {
+  it("reserves only explicitly open Sundays for a monthly rule", async () => {
     const monthly = await setupMonthlyClass();
     const schedule = await prisma.instructorSchedule.findFirstOrThrow({
       where: { instructorId: monthly.instructor.id },
@@ -109,9 +111,21 @@ describe("twice-monthly regular class bookings", () => {
       where: { id: monthly.recurringClass.id },
       data: { startAt: new Date("2027-01-03T08:00:00.000Z") },
     });
-    expect(await prisma.schedule.count()).toBe(0);
+    const regular = await createEvent({
+      name: "Regular Class Day",
+      color: "#FFFFFF",
+    });
+    await createSchedule(regular.id, new Date("2027-02-07"));
+    await createSchedule(regular.id, new Date("2027-02-14"));
     expect((await monthly.createMonth()).status).toBe(201);
-    expect(await monthly.getStoredClasses()).toEqual([]);
+    expect(
+      (await monthly.getStoredClasses()).map(({ dateTime }) =>
+        dateTime?.toISOString(),
+      ),
+    ).toEqual([
+      "2027-02-07T08:00:00.000Z",
+      "2027-02-14T08:00:00.000Z",
+    ]);
     expect(
       (
         await monthly.confirm([
@@ -119,8 +133,10 @@ describe("twice-monthly regular class bookings", () => {
           "2027-02-14T08:00:00.000Z",
         ])
       ).status,
-    ).toBe(409);
-    expect(await monthly.getStoredClasses()).toEqual([]);
+    ).toBe(204);
+    expect(
+      (await monthly.getStoredClasses()).map(({ status }) => status),
+    ).toEqual(["booked", "booked"]);
   });
 
   it("keeps Club and ALA occupied while issuing an ordinary monthly shortage credit", async () => {

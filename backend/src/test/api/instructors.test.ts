@@ -264,7 +264,7 @@ describe("GET /instructors/:id/calendar-slots", () => {
     ]);
   });
 
-  it("shows virtual Sunday closure, excludes legacy Sunday slots and programs, and preserves Monday", async () => {
+  it("shows default Sunday closure, while booking availability follows instructor slots", async () => {
     const instructor = await createInstructor();
     const authCookie = await generateAuthCookie(instructor.id, "instructor");
     const schedule = await createInstructorSchedule(instructor.id, {
@@ -328,6 +328,7 @@ describe("GET /instructors/:id/calendar-slots", () => {
       true,
     );
     expect(available.map(({ dateTime }) => dateTime)).toEqual([
+      "2030-01-05T23:30:00.000Z",
       "2030-01-06T23:30:00.000Z",
       "2030-01-07T01:00:00.000Z",
     ]);

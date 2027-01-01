@@ -51,7 +51,6 @@ import {
   days,
   formatYearDateTime,
   getJstMonthRange,
-  isWeeklyClosedInstant,
   getMonthNumber,
   isSameLocalDate,
   nHoursBefore,
@@ -853,9 +852,7 @@ export const createClassesForMonthController = async (
 
             // Exclude the no class.
             filtered = filtered.filter(
-              (date) =>
-                !isWeeklyClosedInstant(date) &&
-                !noClassSet.has(toJstDateKey(date)),
+              (date) => !noClassSet.has(toJstDateKey(date)),
             );
 
             if (filtered.length === 0) return;
