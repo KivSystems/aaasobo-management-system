@@ -122,10 +122,7 @@ describe("twice-monthly regular class bookings", () => {
       (await monthly.getStoredClasses()).map(({ dateTime }) =>
         dateTime?.toISOString(),
       ),
-    ).toEqual([
-      "2027-02-07T08:00:00.000Z",
-      "2027-02-14T08:00:00.000Z",
-    ]);
+    ).toEqual(["2027-02-07T08:00:00.000Z", "2027-02-14T08:00:00.000Z"]);
     expect(
       (
         await monthly.confirm([
