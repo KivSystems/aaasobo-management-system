@@ -1576,6 +1576,19 @@ describe("Monthly reservations import", () => {
       ],
       classAttendance: [],
     };
+    rows.recurringClasses.push({
+      ...rows.recurringClasses[0],
+      recurring_class_ref: "RC0003",
+      start_at: "2026-12-06T09:00:00+09:00",
+    });
+    rows.recurringClassAttendance.push({
+      recurring_class_ref: "RC0003",
+      child_ref: "CH0001",
+    });
+    rows.instructorSchedules.push({
+      ...rows.instructorSchedules[0],
+      weekday: "0",
+    });
     appendMonthlyReservations(rows, new Date("2026-12-28T00:00:00+09:00"));
     expect(
       rows.classes

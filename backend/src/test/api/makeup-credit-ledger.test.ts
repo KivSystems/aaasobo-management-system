@@ -20,6 +20,7 @@ import {
   createInstructorSlot,
   createPlan,
   createSubscription,
+  nextWorkingInstant,
 } from "../testUtils";
 
 async function bookingFixture() {
@@ -30,9 +31,10 @@ async function bookingFixture() {
     englishBackground: 0,
     weeklyClassTimes: 1,
   });
-  const dateTime = new Date();
-  dateTime.setUTCDate(dateTime.getUTCDate() + 7);
-  dateTime.setUTCHours(12, 0, 0, 0);
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + 7);
+  date.setUTCHours(12, 0, 0, 0);
+  const dateTime = nextWorkingInstant(date);
 
   await createSubscription(plan.id, customer.id, {
     startAt: new Date(Date.now() - 86400000),

@@ -7,6 +7,7 @@ import type {
 import {
   createDatesBetween,
   getJstMonthRange,
+  isWeeklyClosedInstant,
   nDaysLater,
   toJstDateKey,
 } from "../utils/dateUtils";
@@ -124,12 +125,16 @@ function getOccurrences(
       );
       const instructorId = version.instructorId;
 
-      return createDatesBetween(first, until).map((date) => ({
-        date,
-        recurringClassId: version.id,
-        instructorId,
-        childrenIds: version.recurringClassAttendance.map((a) => a.childrenId),
-      }));
+      return createDatesBetween(first, until)
+        .filter((date) => !isWeeklyClosedInstant(date))
+        .map((date) => ({
+          date,
+          recurringClassId: version.id,
+          instructorId,
+          childrenIds: version.recurringClassAttendance.map(
+            (a) => a.childrenId,
+          ),
+        }));
     })
     .sort((a, b) => a.date.getTime() - b.date.getTime());
 }

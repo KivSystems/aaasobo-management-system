@@ -1,3 +1,8 @@
+import {
+  NO_CLASS_EVENT_NAME,
+  NO_CLASS_EVENT_COLOR,
+  useWeeklyClosure,
+} from "../../../shared/utils/businessCalendar";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../prisma/prismaClient";
 import { MONTHS_TO_DELETE_BUSINESS_CALENDAR } from "../utils/commonUtils";
@@ -110,3 +115,45 @@ export const getSchedulesByEventNameAndDate = async (
     throw new Error("Failed to fetch schedules.");
   }
 };
+
+// Build the displayed calendar for a JST date-only range without storing Sundays.
+export async function getEffectiveBusinessSchedules(
+  startDate: string,
+  endDate: string,
+) {
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  const [stored, noClass] = await Promise.all([
+    prisma.schedule.findMany({
+      where: { date: { gte: start, lt: end } },
+      include: { event: true },
+      orderBy: { date: "asc" },
+    }),
+    prisma.event.findUnique({ where: { name: NO_CLASS_EVENT_NAME } }),
+  ]);
+  const byDate = new Map(
+    stored.map(({ date, event }) => [
+      date.toISOString().slice(0, 10),
+      { date, event: { name: event.name, color: event.color } },
+    ]),
+  );
+  for (
+    let date = new Date(start);
+    date < end;
+    date.setUTCDate(date.getUTCDate() + 1)
+  ) {
+    const key = date.toISOString().slice(0, 10);
+    if (useWeeklyClosure(key, byDate.get(key)?.event.name)) {
+      byDate.set(key, {
+        date: new Date(date),
+        event: {
+          name: NO_CLASS_EVENT_NAME,
+          color: noClass?.color ?? NO_CLASS_EVENT_COLOR,
+        },
+      });
+    }
+  }
+  return [...byDate.values()].sort(
+    (a, b) => a.date.getTime() - b.date.getTime(),
+  );
+}

@@ -1,3 +1,4 @@
+import { isWeeklyClosedWeekday } from "../../../shared/utils/businessCalendar";
 import { ClassChangeActor } from "../../../shared/schemas/classChangeHistory";
 import { recordClassChange } from "./classChangeHistoryService";
 import { loadRecurringClassConflictChecker } from "./recurringClassConflictService";
@@ -12,6 +13,8 @@ import { prisma } from "../../prisma/prismaClient";
 import { Prisma, RecurringClass, Class } from "@prisma/client";
 import {
   getJstDateAtUtcMidnight,
+  isWeeklyClosedInstant,
+  toJstDateKey,
   JAPAN_TIME_DIFF,
   nDaysLater,
   nHoursBefore,
@@ -194,6 +197,7 @@ async function findAvailableInstructorSlot(
   startTime: string,
   effectiveDate: Date,
 ) {
+  if (isWeeklyClosedWeekday(weekday)) return null;
   return await tx.instructorSlot.findFirst({
     where: {
       weekday,
@@ -386,23 +390,22 @@ async function filterNoClassDates(
   tx: Prisma.TransactionClient,
   dates: Date[],
 ): Promise<Date[]> {
+  dates = dates.filter((date) => !isWeeklyClosedInstant(date));
   if (dates.length === 0) {
     return dates;
   }
 
   const noClassDates = await getSchedulesByEventNameAndDate(
     NO_CLASS_EVENT_NAME,
-    new Date(dates[0].toISOString().slice(0, 10)),
-    new Date(dates[dates.length - 1].getTime() + 24 * 60 * 60 * 1000),
+    new Date(toJstDateKey(dates[0])),
+    nDaysLater(1, new Date(toJstDateKey(dates[dates.length - 1]))),
     tx,
   );
   const noClassDateKeys = new Set(
     noClassDates.map((schedule) => schedule.date.toISOString().slice(0, 10)),
   );
 
-  return dates.filter(
-    (date) => !noClassDateKeys.has(date.toISOString().slice(0, 10)),
-  );
+  return dates.filter((date) => !noClassDateKeys.has(toJstDateKey(date)));
 }
 
 async function planClassDates(
@@ -434,8 +437,8 @@ async function planClassDates(
     ),
     getSchedulesByEventNameAndDate(
       REBOOKABLE_NO_CLASS_EVENT_NAME,
-      new Date(dates[0].toISOString().slice(0, 10)),
-      new Date(dates[dates.length - 1].getTime() + 86400000),
+      new Date(toJstDateKey(dates[0])),
+      nDaysLater(1, new Date(toJstDateKey(dates[dates.length - 1]))),
       tx,
     ),
   ]);
@@ -454,8 +457,7 @@ async function planClassDates(
         ? ("canceledByInstructor" as const)
         : closures.some(
               (c) =>
-                c.date.toISOString().slice(0, 10) ===
-                dateTime.toISOString().slice(0, 10),
+                c.date.toISOString().slice(0, 10) === toJstDateKey(dateTime),
             )
           ? ("canceledByAdmin" as const)
           : ("booked" as const),

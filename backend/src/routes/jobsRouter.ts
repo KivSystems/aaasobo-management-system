@@ -1,6 +1,5 @@
 import { sendClassChangeDigest } from "../services/classChangeHistoryService";
 import express, { RequestHandler } from "express";
-import { updateSundayColorController } from "../controllers/schedulesController";
 import {
   getSystemStatusController,
   updateSystemStatusController,
@@ -19,10 +18,8 @@ import { verifyCronJobAuthorization } from "../middlewares/auth.middleware";
 import { registerRoutes } from "../middlewares/validationMiddleware";
 import { RouteConfig } from "../openapi/routerRegistry";
 import {
-  UpdateSundayColorRequest,
   SystemStatusResponse,
   UpdateSystemStatusResponse,
-  UpdateSundayColorResponse,
   MaskInstructorsResponse,
   DeleteOldClassesResponse,
   DeletePastAdminsResponse,
@@ -72,33 +69,6 @@ const validatedRouteConfigs = {
           },
           "500": {
             description: "Internal server error",
-            schema: MessageErrorResponse,
-          },
-        },
-      },
-    },
-  ] as const,
-  "/business-schedule/update-sunday-color": [
-    {
-      method: "post",
-      bodySchema: UpdateSundayColorRequest,
-      middleware: [verifyCronJobAuthorization],
-      handler: updateSundayColorController,
-      openapi: {
-        summary: "Update Sunday color for a year",
-        description:
-          "Updates all Sundays in the specified year, or the next year when omitted, with the specified event color. This is a scheduled cron job endpoint.",
-        responses: {
-          "200": {
-            description: "Sunday colors updated successfully",
-            schema: UpdateSundayColorResponse,
-          },
-          "400": {
-            description: "Invalid event ID or year",
-            schema: MessageErrorResponse,
-          },
-          "500": {
-            description: "Failed to update Sunday colors",
             schema: MessageErrorResponse,
           },
         },

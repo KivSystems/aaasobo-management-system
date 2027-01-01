@@ -1,3 +1,7 @@
+import {
+  isWeeklyClosedDate,
+  isClosureEvent,
+} from "../../../../shared/utils/businessCalendar";
 import { getJstMonthRange, toJstDateKey } from "../../utils/dateUtils";
 
 type ClassRow = {
@@ -94,14 +98,7 @@ export function appendMonthlyReservations(input: Input, now: Date) {
   const [year, month] = toJstDateKey(now).split("-").map(Number);
   const { end } = getJstMonthRange(year, month);
   const closedEvents = new Set(
-    input.events
-      .filter((e) =>
-        [
-          "お休み / No Class",
-          "お休み振替対象日 / No Class (Rebookable)",
-        ].includes(e.name),
-      )
-      .map((e) => e.event_ref),
+    input.events.filter((e) => isClosureEvent(e.name)).map((e) => e.event_ref),
   );
   const closedDates = new Set(
     input.schedules
@@ -153,7 +150,12 @@ export function appendMonthlyReservations(input: Input, now: Date) {
       const dateKey = toJstDateKey(date);
       const local = new Date(time + 9 * 60 * 60 * 1000);
       const key = slotKey(recurring.instructor_ref, time);
-      if (closedDates.has(dateKey) || blocked.has(key)) continue;
+      if (
+        isWeeklyClosedDate(dateKey) ||
+        closedDates.has(dateKey) ||
+        blocked.has(key)
+      )
+        continue;
       if (
         (programsByInstructor.get(recurring.instructor_ref) ?? []).some(
           (rule) =>

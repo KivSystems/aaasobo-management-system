@@ -1,3 +1,5 @@
+import { isWeeklyClosedDate } from "../../../shared/utils/businessCalendar";
+
 type Day = "Sun" | "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat";
 
 export const days: Day[] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -56,6 +58,11 @@ export function toJstDateKey(date: Date): string {
   return new Date(date.getTime() + JAPAN_TIME_DIFF * HOURS_IN_MILLISECONDS)
     .toISOString()
     .slice(0, 10);
+}
+
+/** A class instant falls on a fixed weekly closure in JST. */
+export function isWeeklyClosedInstant(date: Date): boolean {
+  return isWeeklyClosedDate(toJstDateKey(date));
 }
 
 /** Encode the current JST calendar date as a UTC-midnight date-only value. */
@@ -177,19 +184,6 @@ export const formatYearDateTime = (
     minute: "2-digit",
     hour12: false,
   }).format(date);
-};
-
-// Get the first date of the year that is a designated day.
-export const getFirstDesignatedDayOfYear = (year: number, day: Day): Date => {
-  // Create a date object for January 1st of the specified year based on UTC
-  const date = new Date(Date.UTC(year, 0, 1));
-
-  // Set the date to the first occurrence of the specified day in that year
-  while (date.getDay() !== getDayNumber(day)) {
-    date.setDate(date.getDate() + 1);
-  }
-
-  return date;
 };
 
 /**

@@ -95,6 +95,34 @@ async function setupMonthlyClass() {
 afterEach(() => vi.useRealTimers());
 
 describe("twice-monthly regular class bookings", () => {
+  it("does not generate monthly reservations or shortage credits for a legacy Sunday rule", async () => {
+    const monthly = await setupMonthlyClass();
+    const schedule = await prisma.instructorSchedule.findFirstOrThrow({
+      where: { instructorId: monthly.instructor.id },
+    });
+    await createInstructorSlot(
+      schedule.id,
+      0,
+      new Date("1970-01-01T17:00:00.000Z"),
+    );
+    await prisma.recurringClass.update({
+      where: { id: monthly.recurringClass.id },
+      data: { startAt: new Date("2027-01-03T08:00:00.000Z") },
+    });
+    expect(await prisma.schedule.count()).toBe(0);
+    expect((await monthly.createMonth()).status).toBe(201);
+    expect(await monthly.getStoredClasses()).toEqual([]);
+    expect(
+      (
+        await monthly.confirm([
+          "2027-02-07T08:00:00.000Z",
+          "2027-02-14T08:00:00.000Z",
+        ])
+      ).status,
+    ).toBe(409);
+    expect(await monthly.getStoredClasses()).toEqual([]);
+  });
+
   it("keeps Club and ALA occupied while issuing an ordinary monthly shortage credit", async () => {
     const monthly = await setupMonthlyClass();
     await prisma.instructorProgramSlot.createMany({

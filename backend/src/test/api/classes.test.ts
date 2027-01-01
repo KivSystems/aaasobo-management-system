@@ -17,6 +17,7 @@ import {
   createSchedule,
   createSubscription,
   generateAuthCookie,
+  nextWorkingInstant,
 } from "../testUtils";
 
 const daysFromNow = (days: number) =>
@@ -175,9 +176,9 @@ describe("POST /classes/:id/rebook", () => {
     ["regular", "2026-01-07T23:59:59.999Z", 201],
     ["regular", "2026-01-08T00:00:00.000Z", 201],
     ["regular", "2026-01-08T00:00:00.001Z", 403],
-    ["freeTrial", "2026-01-07T23:59:59.999Z", 201],
-    ["freeTrial", "2026-01-08T00:00:00.000Z", 201],
-    ["freeTrial", "2026-01-08T00:00:00.001Z", 403],
+    ["freeTrial", "2026-01-08T23:59:59.999Z", 201],
+    ["freeTrial", "2026-01-09T00:00:00.000Z", 201],
+    ["freeTrial", "2026-01-09T00:00:00.001Z", 403],
   ])(
     "enforces the %s cutoff at frozen time %s",
     async (bookingType, systemTime, expectedStatus) => {
@@ -190,7 +191,7 @@ describe("POST /classes/:id/rebook", () => {
       const child = await createChild(customer.id);
       const targetDate = new Date(
         bookingType === "freeTrial"
-          ? "2026-01-11T00:00:00.000Z"
+          ? "2026-01-12T00:00:00.000Z"
           : "2026-01-08T03:00:00.000Z",
       );
       await ensureInstructorSlotAt(instructor.id, targetDate);
@@ -263,8 +264,9 @@ describe("POST /classes/:id/rebook", () => {
         },
       });
 
-      const newClassDate = utcDateAtMidnight(daysFromNow(7));
-      newClassDate.setUTCHours(hour);
+      const targetInstant = utcDateAtMidnight(daysFromNow(7));
+      targetInstant.setUTCHours(hour);
+      const newClassDate = nextWorkingInstant(targetInstant);
       await ensureInstructorSlotAt(instructor.id, newClassDate);
       await request(server)
         .post(`/classes/${originalClass.id}/rebook`)
@@ -310,7 +312,7 @@ describe("POST /classes/:id/rebook", () => {
       },
     );
 
-    const newClassDate = utcDateAtMidnight(daysFromNow(7));
+    const newClassDate = nextWorkingInstant(utcDateAtMidnight(daysFromNow(7)));
     await ensureInstructorSlotAt(instructor.id, newClassDate);
     await request(server)
       .post(`/classes/${originalClass.id}/rebook`)
@@ -336,7 +338,7 @@ describe("POST /classes/:id/rebook", () => {
     const instructor = await createInstructor();
     const child = await createChild(customer.id);
 
-    const targetDate = utcDateAtMidnight(daysFromNow(10));
+    const targetDate = nextWorkingInstant(utcDateAtMidnight(daysFromNow(10)));
     await ensureInstructorSlotAt(instructor.id, targetDate);
     await createClass(otherCustomer.id, instructor.id, targetDate);
 
@@ -370,7 +372,7 @@ describe("POST /classes/:id/rebook", () => {
     const instructor = await createInstructor();
     const child = await createChild(customer.id);
 
-    const targetDate = utcDateAtMidnight(daysFromNow(10));
+    const targetDate = nextWorkingInstant(utcDateAtMidnight(daysFromNow(10)));
     await ensureInstructorSlotAt(instructor.id, targetDate);
     await createInstructorAbsence(instructor.id, targetDate);
 
@@ -660,6 +662,37 @@ describe("POST /classes/create-classes", () => {
     ]);
   });
 
+  it("skips a legacy weekly Sunday rule without requiring Sunday Schedule rows", async () => {
+    const admin = await createAdmin();
+    const customer = await createCustomer();
+    const instructor = await createInstructor();
+    const child = await createChild(customer.id);
+    const plan = await createPlan();
+    const subscription = await createSubscription(plan.id, customer.id, {
+      startAt: new Date("2029-01-01T00:00:00+09:00"),
+      endAt: null,
+    });
+    const recurringClass = await prisma.recurringClass.create({
+      data: {
+        instructorId: instructor.id,
+        subscriptionId: subscription.id,
+        startAt: new Date("2030-01-06T08:30:00+09:00"),
+        recurringClassAttendance: { create: { childrenId: child.id } },
+      },
+    });
+    expect(await prisma.schedule.count()).toBe(0);
+    await request(server)
+      .post("/classes/create-classes")
+      .set("Cookie", await generateAuthCookie(admin.id, "admin"))
+      .send({ year: 2030, month: "January" })
+      .expect(201);
+    expect(
+      await prisma.class.count({
+        where: { recurringClassId: recurringClass.id },
+      }),
+    ).toBe(0);
+  });
+
   it("uses no-class event names when generating classes for month", async () => {
     const admin = await createAdmin();
     const customer = await createCustomer();
@@ -674,7 +707,7 @@ describe("POST /classes/create-classes", () => {
       data: {
         instructorId: instructor.id,
         subscriptionId: subscription.id,
-        startAt: new Date("2023-01-01T12:00:00.000Z"),
+        startAt: new Date("2023-01-02T12:00:00.000Z"),
         recurringClassAttendance: {
           create: {
             childrenId: child.id,
@@ -690,10 +723,10 @@ describe("POST /classes/create-classes", () => {
       name: "お休み振替対象日 / No Class (Rebookable)",
       color: "#222222",
     });
-    await createSchedule(noClassEvent.id, new Date("2024-01-07T00:00:00.000Z"));
+    await createSchedule(noClassEvent.id, new Date("2024-01-08T00:00:00.000Z"));
     await createSchedule(
       rebookableEvent.id,
-      new Date("2024-01-14T00:00:00.000Z"),
+      new Date("2024-01-15T00:00:00.000Z"),
     );
 
     await request(server)
@@ -709,8 +742,8 @@ describe("POST /classes/create-classes", () => {
       where: {
         recurringClassId: recurringClass.id,
         dateTime: {
-          gte: new Date("2024-01-07T00:00:00.000Z"),
-          lt: new Date("2024-01-08T00:00:00.000Z"),
+          gte: new Date("2024-01-08T00:00:00.000Z"),
+          lt: new Date("2024-01-09T00:00:00.000Z"),
         },
       },
     });
@@ -718,8 +751,8 @@ describe("POST /classes/create-classes", () => {
       where: {
         recurringClassId: recurringClass.id,
         dateTime: {
-          gte: new Date("2024-01-14T00:00:00.000Z"),
-          lt: new Date("2024-01-15T00:00:00.000Z"),
+          gte: new Date("2024-01-15T00:00:00.000Z"),
+          lt: new Date("2024-01-16T00:00:00.000Z"),
         },
       },
     });
@@ -897,8 +930,9 @@ describe("Group classes", () => {
       endAt: null,
     });
     const originalDate = daysFromNow(2);
-    const targetDate = daysFromNow(7);
-    targetDate.setUTCHours(9, 0, 0, 0);
+    const targetInstant = daysFromNow(7);
+    targetInstant.setUTCHours(9, 0, 0, 0);
+    const targetDate = nextWorkingInstant(targetInstant);
     const roster = [hostChild.id, guestChild.id];
     const recurringClass = await prisma.recurringClass.create({
       data: {

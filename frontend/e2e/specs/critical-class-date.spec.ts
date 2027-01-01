@@ -162,21 +162,6 @@ function sundayInMonth(monthOffset: number, position: "first" | "last") {
   return date.toISOString().slice(0, 10);
 }
 
-async function setNoClassDay(page: Page, date: string) {
-  await page.evaluate(async (date) => {
-    const response = await fetch("/api/proxy", {
-      method: "POST",
-      headers: {
-        "backend-endpoint": "/admins/business-schedule/update",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ startDate: date, eventId: 2 }),
-    });
-    if (!response.ok)
-      throw new Error(`set no-class event for ${date}: ${response.status}`);
-  }, date);
-}
-
 test.describe("critical class/date workflows", () => {
   test.afterEach(async ({}, testInfo) => {
     expect(
@@ -185,7 +170,7 @@ test.describe("critical class/date workflows", () => {
     ).toEqual([]);
   });
 
-  test("0. business calendar colors survive adjacent-month navigation", async ({
+  test("0. virtual Sunday colors survive adjacent-month navigation without stored events", async ({
     browser,
   }, testInfo) => {
     const lastSundayThisMonth = sundayInMonth(0, "last");
@@ -198,8 +183,21 @@ test.describe("critical class/date workflows", () => {
     });
     const adminPage = await adminContext.newPage();
     await adminPage.goto("/admins/dashboard");
-    await setNoClassDay(adminPage, lastSundayThisMonth);
-    await setNoClassDay(adminPage, firstSundayThirdMonth);
+    const { organizedData } = await backend<{
+      organizedData: { date: string }[];
+    }>(adminPage, "/admins/business-schedule");
+    expect(organizedData.map(({ date }) => date)).not.toContain(
+      lastSundayThisMonth,
+    );
+    expect(organizedData.map(({ date }) => date)).not.toContain(
+      firstSundayThirdMonth,
+    );
+    await adminPage.goto("/admins/business-calendar");
+    await expect(
+      adminPage
+        .locator("td.fc-daygrid-day.fc-day-sun:not(.fc-day-other)")
+        .first(),
+    ).toHaveCSS("background-color", "rgb(250, 215, 205)");
     await adminContext.close();
 
     const context = await browser.newContext({

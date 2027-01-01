@@ -51,6 +51,7 @@ import {
   days,
   formatYearDateTime,
   getJstMonthRange,
+  isWeeklyClosedInstant,
   getMonthNumber,
   isSameLocalDate,
   nHoursBefore,
@@ -753,16 +754,16 @@ export const createClassesForMonthController = async (
         // Get no classes
         const noClasses = await getSchedulesByEventNameAndDate(
           NO_CLASS_EVENT_NAME,
-          firstDateOfMonth,
-          until,
+          new Date(toJstDateKey(firstDateOfMonth)),
+          new Date(toJstDateKey(until)),
           tx,
         );
 
         // Get rebookable no classes
         const rebookableNoClasses = await getSchedulesByEventNameAndDate(
           REBOOKABLE_NO_CLASS_EVENT_NAME,
-          firstDateOfMonth,
-          until,
+          new Date(toJstDateKey(firstDateOfMonth)),
+          new Date(toJstDateKey(until)),
           tx,
         );
 
@@ -852,7 +853,9 @@ export const createClassesForMonthController = async (
 
             // Exclude the no class.
             filtered = filtered.filter(
-              (date) => !noClassSet.has(toJstDateKey(date)),
+              (date) =>
+                !isWeeklyClosedInstant(date) &&
+                !noClassSet.has(toJstDateKey(date)),
             );
 
             if (filtered.length === 0) return;

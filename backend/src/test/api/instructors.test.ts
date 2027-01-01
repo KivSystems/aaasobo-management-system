@@ -264,6 +264,75 @@ describe("GET /instructors/:id/calendar-slots", () => {
     ]);
   });
 
+  it("shows virtual Sunday closure, excludes legacy Sunday slots and programs, and preserves Monday", async () => {
+    const instructor = await createInstructor();
+    const authCookie = await generateAuthCookie(instructor.id, "instructor");
+    const schedule = await createInstructorSchedule(instructor.id, {
+      effectiveFrom: new Date("2029-01-01"),
+      effectiveTo: null,
+      timezone: "Asia/Tokyo",
+    });
+    for (const weekday of [0, 1]) {
+      await createInstructorSlot(
+        schedule.id,
+        weekday,
+        new Date("1970-01-01T08:30:00Z"),
+      );
+      await createInstructorSlot(
+        schedule.id,
+        weekday,
+        new Date("1970-01-01T10:00:00Z"),
+      );
+    }
+    await prisma.instructorProgramSlot.create({
+      data: {
+        instructorId: instructor.id,
+        dateTime: new Date("2030-01-06T01:00:00Z"),
+        program: "ALA",
+      },
+    });
+    const holiday = await createEvent({
+      name: "お休み / No Class",
+      color: "#AABBCC",
+    });
+    const before = await prisma.schedule.count();
+    const response = await request(server)
+      .get(`/instructors/${instructor.id}/calendar-slots`)
+      .set("Cookie", authCookie)
+      .query({ start: "2030-01-06", end: "2030-01-08", timezone: "Asia/Tokyo" })
+      .expect(200);
+    expect(response.body.data).toEqual([
+      expect.objectContaining({
+        start: "2030-01-06",
+        end: "2030-01-07",
+        slotType: "businessEvent",
+        title: holiday.name,
+        color: holiday.color,
+        allDay: true,
+      }),
+      expect.objectContaining({
+        start: "2030-01-06T23:30:00.000Z",
+        slotType: "open",
+      }),
+      expect.objectContaining({
+        start: "2030-01-07T01:00:00.000Z",
+        slotType: "open",
+      }),
+    ]);
+    expect(await prisma.schedule.count()).toBe(before);
+    const available = await getInstructorAvailableSlots(
+      instructor.id,
+      "2030-01-06",
+      "2030-01-08",
+      "Asia/Tokyo",
+      true,
+    );
+    expect(available.map(({ dateTime }) => dateTime)).toEqual([
+      "2030-01-06T23:30:00.000Z",
+      "2030-01-07T01:00:00.000Z",
+    ]);
+  });
+
   it("returns day-level business events and suppresses open slots on no-class days", async () => {
     const instructor = await createInstructor();
     const authCookie = await generateAuthCookie(instructor.id, "instructor");

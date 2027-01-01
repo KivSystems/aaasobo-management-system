@@ -53,7 +53,10 @@ export default function CustomerCalendar({
     setIsClassDetailModalOpen(false);
   };
 
-  const dayCellColors = getDayCellColorHandler(businessSchedule);
+  const dayCellColors = getDayCellColorHandler(
+    businessSchedule,
+    colorsForEvents,
+  );
 
   if (!timeZone) return null;
 

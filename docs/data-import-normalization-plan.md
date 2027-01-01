@@ -156,6 +156,9 @@ Notes:
      - `schedule_ref` unique.
      - `date` unique.
      - `event_ref` must exist in `events.csv`.
+   - Sundays in JST are weekly closures; no Schedule row is required for them.
+     Keep explicit holiday/event rows (including their rebooking classification).
+     Older packages containing Sunday rows remain import-compatible.
 11. `system_status.csv`
    - Required columns: `status`
    - Rules:
@@ -396,7 +399,7 @@ New packages include `instructor_program_schedules.csv` with the header
   for new packages. Older packages without the name column are accepted and
   display the program type until a named schedule is registered.
 
-- `program`: `ALA` or `CLUB`; `weekday`: 0 (Sunday) through 6 (Saturday).
+- `program`: `ALA` or `CLUB`; `weekday`: 1 (Monday) through 6 (Saturday) for new active schedules. Legacy imported Sunday rules may be retained, but have no bookable/visible Sunday occurrence.
 - `start_time`: JST HH:MM, on an hour or half-hour boundary.
 - `effective_from`: JST calendar date when the weekly rule begins. Each rule
   continues indefinitely (one DB row, not generated dated rows) until staff

@@ -1,12 +1,6 @@
 import { z } from "zod";
 import { InstructorBirthday } from "./instructors";
 
-// Request body schemas
-export const UpdateSundayColorRequest = z.object({
-  eventId: z.number().int().positive("Event ID must be a positive integer"),
-  year: z.number().int().min(2000).max(2100).optional(),
-});
-
 // Response schemas
 export const SystemStatusResponse = z.object({
   status: z
@@ -19,16 +13,6 @@ export const UpdateSystemStatusResponse = z.object({
   status: z
     .enum(["Running", "Stop"])
     .describe("Updated system status (Running or Stop)"),
-});
-
-export const UpdateSundayColorResponse = z.object({
-  message: z.string().describe("Whether the operation was successful"),
-  year: z.number().int().describe("Year whose Sundays were processed"),
-  createdCount: z
-    .number()
-    .int()
-    .nonnegative()
-    .describe("Number of schedules created"),
 });
 
 export const MaskInstructorsResponse = z.array(
@@ -93,13 +77,9 @@ export const DeleteUnnecessaryPlansResponse = z.object({
 });
 
 // Inferred TypeScript types
-export type UpdateSundayColorRequest = z.infer<typeof UpdateSundayColorRequest>;
 export type SystemStatusResponse = z.infer<typeof SystemStatusResponse>;
 export type UpdateSystemStatusResponse = z.infer<
   typeof UpdateSystemStatusResponse
->;
-export type UpdateSundayColorResponse = z.infer<
-  typeof UpdateSundayColorResponse
 >;
 export type MaskInstructorsResponse = z.infer<typeof MaskInstructorsResponse>;
 export type DeleteOldClassesResponse = z.infer<typeof DeleteOldClassesResponse>;

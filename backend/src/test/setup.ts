@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, inject } from "vitest";
+import { afterAll, beforeEach, inject, vi } from "vitest";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execSync } from "child_process";
@@ -7,6 +7,18 @@ import {
   quotedIdentifier,
   requireSafeDbName,
 } from "./testDatabase";
+
+// Never allow an API regression test to reach the external email provider.
+// Tests that assert specific delivery behavior can supply their own mock.
+vi.mock("../lib/email/resendClient", () => ({
+  resend: {
+    emails: {
+      send: vi
+        .fn()
+        .mockResolvedValue({ data: { id: "mock-email-id" }, error: null }),
+    },
+  },
+}));
 
 const { faker } = require("@faker-js/faker");
 

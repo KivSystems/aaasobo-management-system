@@ -86,6 +86,7 @@ const BusinessCalendarClient = ({
   // Set color for each date in the calendar
   const dayCellColors = getDayCellColorHandler(
     businessSchedule,
+    (events ?? []).map((event) => ({ event: event.name, color: event.color! })),
     BUSINESS_CALENDAR_TIME_ZONE,
   );
 

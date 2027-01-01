@@ -18,6 +18,7 @@ import {
   createEvent,
   createSchedule,
   generateAuthCookie,
+  nextWorkingInstant,
 } from "../testUtils";
 
 function time(strings: TemplateStringsArray, ...values: any[]): Date {
@@ -178,6 +179,35 @@ describe("POST /recurring-classes", () => {
       ).toBe(0);
     },
   );
+
+  it("rejects a Sunday recurrence even when the instructor has a matching slot and no Schedule row", async () => {
+    const cookie = await createAdminAuthCookie();
+    const f = await setupCore({
+      slotWeekday: 0,
+      slotStartTime: "10:00",
+      slotEffectiveFrom: new Date("2025-01-01"),
+    });
+    await request(server)
+      .post("/recurring-classes")
+      .set("Cookie", cookie)
+      .send({
+        instructorId: f.instructor.id,
+        weekday: 0,
+        startTime: "10:00",
+        customerId: f.customer.id,
+        subscriptionId: f.subscription.id,
+        childrenIds: f.children.map((c) => c.id),
+        startDate: "2025-01-05",
+        timezone: "Asia/Tokyo",
+      })
+      .expect(400);
+    expect(
+      await prisma.recurringClass.count({
+        where: { subscriptionId: f.subscription.id },
+      }),
+    ).toBe(0);
+    expect(await prisma.class.count()).toBe(0);
+  });
 
   it("succeed creating recurring class when slot exists", async () => {
     const authCookie = await createAdminAuthCookie();
@@ -912,8 +942,9 @@ describe("PUT /recurring-classes/:id", () => {
       },
     });
 
-    const startDate = new Date(Date.now() + 8 * 24 * 60 * 60 * 1000);
-    startDate.setUTCHours(0, 0, 0, 0);
+    const start = new Date(Date.now() + 8 * 24 * 60 * 60 * 1000);
+    start.setUTCHours(0, 0, 0, 0);
+    const startDate = nextWorkingInstant(start);
     const startDateStr = startDate.toISOString().slice(0, 10);
     const weekday = startDate.getUTCDay();
     const startTime = "14:00";
