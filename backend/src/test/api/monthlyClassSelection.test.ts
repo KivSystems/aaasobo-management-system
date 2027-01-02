@@ -6,6 +6,8 @@ import {
   createAdminAuthCookie,
   createChild,
   createCustomer,
+  createEvent,
+  createSchedule,
   createInstructor,
   createInstructorAbsence,
   createInstructorSchedule,
@@ -95,6 +97,45 @@ async function setupMonthlyClass() {
 afterEach(() => vi.useRealTimers());
 
 describe("twice-monthly regular class bookings", () => {
+  it("reserves only explicitly open Sundays for a monthly rule", async () => {
+    const monthly = await setupMonthlyClass();
+    const schedule = await prisma.instructorSchedule.findFirstOrThrow({
+      where: { instructorId: monthly.instructor.id },
+    });
+    await createInstructorSlot(
+      schedule.id,
+      0,
+      new Date("1970-01-01T17:00:00.000Z"),
+    );
+    await prisma.recurringClass.update({
+      where: { id: monthly.recurringClass.id },
+      data: { startAt: new Date("2027-01-03T08:00:00.000Z") },
+    });
+    const regular = await createEvent({
+      name: "Regular Class Day",
+      color: "#FFFFFF",
+    });
+    await createSchedule(regular.id, new Date("2027-02-07"));
+    await createSchedule(regular.id, new Date("2027-02-14"));
+    expect((await monthly.createMonth()).status).toBe(201);
+    expect(
+      (await monthly.getStoredClasses()).map(({ dateTime }) =>
+        dateTime?.toISOString(),
+      ),
+    ).toEqual(["2027-02-07T08:00:00.000Z", "2027-02-14T08:00:00.000Z"]);
+    expect(
+      (
+        await monthly.confirm([
+          "2027-02-07T08:00:00.000Z",
+          "2027-02-14T08:00:00.000Z",
+        ])
+      ).status,
+    ).toBe(204);
+    expect(
+      (await monthly.getStoredClasses()).map(({ status }) => status),
+    ).toEqual(["booked", "booked"]);
+  });
+
   it("keeps Club and ALA occupied while issuing an ordinary monthly shortage credit", async () => {
     const monthly = await setupMonthlyClass();
     await prisma.instructorProgramSlot.createMany({

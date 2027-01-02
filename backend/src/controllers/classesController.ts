@@ -753,16 +753,16 @@ export const createClassesForMonthController = async (
         // Get no classes
         const noClasses = await getSchedulesByEventNameAndDate(
           NO_CLASS_EVENT_NAME,
-          firstDateOfMonth,
-          until,
+          new Date(toJstDateKey(firstDateOfMonth)),
+          new Date(toJstDateKey(until)),
           tx,
         );
 
         // Get rebookable no classes
         const rebookableNoClasses = await getSchedulesByEventNameAndDate(
           REBOOKABLE_NO_CLASS_EVENT_NAME,
-          firstDateOfMonth,
-          until,
+          new Date(toJstDateKey(firstDateOfMonth)),
+          new Date(toJstDateKey(until)),
           tx,
         );
 

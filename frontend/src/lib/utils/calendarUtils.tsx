@@ -1,3 +1,8 @@
+import {
+  NO_CLASS_EVENT_COLOR,
+  NO_CLASS_EVENT_NAME,
+  useWeeklyClosure,
+} from "@shared/utils/businessCalendar";
 import { DayCellMountArg, EventContentArg } from "@fullcalendar/core";
 import styles from "../../components/features/calendarView/CalendarView.module.scss";
 import Image from "next/image";
@@ -194,12 +199,14 @@ export const getClassSlotTimesForCalendar = () => {
 };
 
 export function getDayCellColorHandler(
-  businessSchedule: { date: string; color: string }[],
+  businessSchedule: { date: string; event: string; color: string }[],
+  colorsForEvents: { event: string; color: string }[],
   timeZone?: string,
 ): (arg: DayCellMountArg) => void {
-  const dateToColorMap = new Map<string, string>(
-    businessSchedule.map((item) => [item.date, item.color]),
-  );
+  const byDate = new Map(businessSchedule.map((item) => [item.date, item]));
+  const holidayColor =
+    colorsForEvents.find((item) => item.event === NO_CLASS_EVENT_NAME)?.color ??
+    NO_CLASS_EVENT_COLOR;
 
   return (arg: DayCellMountArg) => {
     const dateStr = timeZone
@@ -209,9 +216,10 @@ export function getDayCellColorHandler(
           month: "2-digit",
           day: "2-digit",
         }).format(arg.date);
-    const color = dateToColorMap.get(dateStr);
-
-    arg.el.style.backgroundColor = color ?? "";
+    const event = byDate.get(dateStr);
+    arg.el.style.backgroundColor = useWeeklyClosure(dateStr, event?.event)
+      ? holidayColor
+      : (event?.color ?? "");
   };
 }
 

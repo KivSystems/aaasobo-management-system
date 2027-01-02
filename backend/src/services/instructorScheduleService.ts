@@ -1,3 +1,5 @@
+import { isClosureEvent } from "../../../shared/utils/businessCalendar";
+import { getEffectiveBusinessSchedules } from "./scheduleService";
 import { getProgramOccurrences } from "./programScheduleOccurrences";
 import type { InstructorCalendarSlot } from "../../../shared/schemas/instructors";
 import { loadRecurringClassConflictChecker } from "./recurringClassConflictService";
@@ -10,10 +12,6 @@ import {
   COMPLETED_CLASS_COLOR,
   UPCOMING_CLASS_COLOR,
 } from "../utils/colors";
-import {
-  NO_CLASS_EVENT_NAME,
-  REBOOKABLE_NO_CLASS_EVENT_NAME,
-} from "../utils/commonUtils";
 
 function findFirstSlotOccurrenceOnOrAfter(
   effectiveFrom: Date,
@@ -520,29 +518,12 @@ export const getInstructorCalendarSlots = async (
             },
           },
         }),
-        prisma.schedule.findMany({
-          where: {
-            date: {
-              gte: new Date(startDate),
-              lt: new Date(endDate),
-            },
-          },
-          include: {
-            event: true,
-          },
-          orderBy: {
-            date: "asc",
-          },
-        }),
+        getEffectiveBusinessSchedules(startDate, endDate),
       ]);
 
     const noClassBusinessDateKeys = new Set(
       businessSchedules
-        .filter((schedule) =>
-          [NO_CLASS_EVENT_NAME, REBOOKABLE_NO_CLASS_EVENT_NAME].includes(
-            schedule.event.name,
-          ),
-        )
+        .filter((schedule) => isClosureEvent(schedule.event.name))
         .map((schedule) => extractDate(schedule.date)),
     );
 

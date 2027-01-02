@@ -1,7 +1,13 @@
 const { faker } = require("@faker-js/faker");
+import { isWeeklyClosedDate } from "../../../shared/utils/businessCalendar";
+import { nDaysLater, toJstDateKey } from "../utils/dateUtils";
 import { hashPasswordSync } from "../utils/commonUtils";
 import { prisma } from "./setup";
 import { Prisma, Status } from "@prisma/client";
+
+// Pick a working-day instant for fixtures unrelated to weekly closure.
+export const nextWorkingInstant = (date: Date) =>
+  isWeeklyClosedDate(toJstDateKey(date)) ? nDaysLater(1, date) : date;
 
 export function setTestDataSeed(seed: number) {
   faker.seed(seed);
