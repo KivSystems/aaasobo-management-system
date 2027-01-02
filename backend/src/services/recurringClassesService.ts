@@ -12,6 +12,7 @@ import { prisma } from "../../prisma/prismaClient";
 import { Prisma, RecurringClass, Class } from "@prisma/client";
 import {
   getJstDateAtUtcMidnight,
+  toJstDateKey,
   JAPAN_TIME_DIFF,
   nDaysLater,
   nHoursBefore,
@@ -392,17 +393,15 @@ async function filterNoClassDates(
 
   const noClassDates = await getSchedulesByEventNameAndDate(
     NO_CLASS_EVENT_NAME,
-    new Date(dates[0].toISOString().slice(0, 10)),
-    new Date(dates[dates.length - 1].getTime() + 24 * 60 * 60 * 1000),
+    new Date(toJstDateKey(dates[0])),
+    nDaysLater(1, new Date(toJstDateKey(dates[dates.length - 1]))),
     tx,
   );
   const noClassDateKeys = new Set(
     noClassDates.map((schedule) => schedule.date.toISOString().slice(0, 10)),
   );
 
-  return dates.filter(
-    (date) => !noClassDateKeys.has(date.toISOString().slice(0, 10)),
-  );
+  return dates.filter((date) => !noClassDateKeys.has(toJstDateKey(date)));
 }
 
 async function planClassDates(
@@ -434,8 +433,8 @@ async function planClassDates(
     ),
     getSchedulesByEventNameAndDate(
       REBOOKABLE_NO_CLASS_EVENT_NAME,
-      new Date(dates[0].toISOString().slice(0, 10)),
-      new Date(dates[dates.length - 1].getTime() + 86400000),
+      new Date(toJstDateKey(dates[0])),
+      nDaysLater(1, new Date(toJstDateKey(dates[dates.length - 1]))),
       tx,
     ),
   ]);
@@ -454,8 +453,7 @@ async function planClassDates(
         ? ("canceledByInstructor" as const)
         : closures.some(
               (c) =>
-                c.date.toISOString().slice(0, 10) ===
-                dateTime.toISOString().slice(0, 10),
+                c.date.toISOString().slice(0, 10) === toJstDateKey(dateTime),
             )
           ? ("canceledByAdmin" as const)
           : ("booked" as const),

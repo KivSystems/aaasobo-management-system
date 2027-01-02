@@ -156,6 +156,9 @@ Notes:
      - `schedule_ref` unique.
      - `date` unique.
      - `event_ref` must exist in `events.csv`.
+   - Unconfigured Sundays in JST default to No Class; no Schedule row is required.
+     Explicit events (including regular days and rebookable holidays) override the default.
+     Older packages containing Sunday rows remain import-compatible.
 11. `system_status.csv`
    - Required columns: `status`
    - Rules:

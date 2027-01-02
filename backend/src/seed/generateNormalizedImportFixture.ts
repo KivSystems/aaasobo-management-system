@@ -1,3 +1,4 @@
+import { isWeeklyClosedDate } from "../../../shared/utils/businessCalendar";
 import fs from "node:fs/promises";
 import path from "node:path";
 import JSZip from "jszip";
@@ -484,11 +485,14 @@ function eventRows(): EventDef[] {
 }
 
 function scheduleRows(from: string, to: string): ScheduleDef[] {
-  void to;
+  const date = isWeeklyClosedDate(from)
+    ? formatDateOnly(addDays(parseDateOnly(from), 1))
+    : from;
+  if (date > to) return [];
   return [
     {
       schedule_ref: ref("SD", 1),
-      date: from,
+      date,
       event_ref: ref("EV", 1),
     },
   ];

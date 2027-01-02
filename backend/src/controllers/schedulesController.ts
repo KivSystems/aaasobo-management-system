@@ -6,12 +6,7 @@ import {
   updateSchedules,
   deleteOldBusinessCalendar,
 } from "../services/scheduleService";
-import {
-  getFirstDesignatedDayOfYear,
-  convertToISOString,
-} from "../utils/dateUtils";
-import { RequestWithBody } from "../middlewares/validationMiddleware";
-import type { UpdateSundayColorRequest } from "../../../shared/schemas/jobs";
+import { convertToISOString } from "../utils/dateUtils";
 
 // Admin dashboard for displaying all schedules
 export const getAllSchedulesController = async (_: Request, res: Response) => {
@@ -81,54 +76,6 @@ export const updateBusinessScheduleController = async (
     res.status(200).json({ result: result });
   } catch (error) {
     res.status(500).json({ error: `${error}` });
-  }
-};
-
-// Register an event for every Sunday in the requested year, or next year by default
-export const updateSundayColorController = async (
-  req: RequestWithBody<UpdateSundayColorRequest>,
-  res: Response,
-) => {
-  const { eventId, year } = req.body;
-
-  try {
-    // Create date & data list to be sent to the service layer
-    const dateList = [];
-
-    const targetYear = year ?? new Date().getFullYear() + 1;
-
-    const firstSunday = getFirstDesignatedDayOfYear(targetYear, "Sun");
-
-    // Generate all Sundays of the target year
-    for (
-      let d = new Date(firstSunday);
-      d.getFullYear() === targetYear;
-      d = new Date(d.setDate(d.getDate() + 7))
-    ) {
-      dateList.push(convertToISOString(d.toISOString().split("T")[0]));
-    }
-
-    const dataList = dateList.map((date) => ({
-      date,
-      eventId,
-    }));
-
-    // Register new schedules and update existing ones
-    const result = await registerSchedules(dataList);
-
-    if (!result) {
-      return res.status(500).json({
-        message: "Failed to update Sunday's color.",
-      });
-    }
-
-    res.status(200).json({
-      message: "Sunday colors updated successfully.",
-      year: targetYear,
-      createdCount: result.count,
-    });
-  } catch (error) {
-    res.status(500).json({ message: `${error}` });
   }
 };
 

@@ -18,6 +18,7 @@ import {
   createEvent,
   createSchedule,
   generateAuthCookie,
+  nextWorkingInstant,
 } from "../testUtils";
 
 function time(strings: TemplateStringsArray, ...values: any[]): Date {
@@ -178,6 +179,43 @@ describe("POST /recurring-classes", () => {
       ).toBe(0);
     },
   );
+
+  it("allows a Sunday recurrence and generates classes on explicitly open Sundays", async () => {
+    const cookie = await createAdminAuthCookie();
+    const f = await setupCore({
+      slotWeekday: 0,
+      slotStartTime: "10:00",
+      slotEffectiveFrom: new Date("2025-01-01"),
+    });
+    const regular = await createEvent({
+      name: "Regular Class Day",
+      color: "#FFFFFF",
+    });
+    await createSchedule(regular.id, new Date("2025-01-05"));
+    await request(server)
+      .post("/recurring-classes")
+      .set("Cookie", cookie)
+      .send({
+        instructorId: f.instructor.id,
+        weekday: 0,
+        startTime: "10:00",
+        customerId: f.customer.id,
+        subscriptionId: f.subscription.id,
+        childrenIds: f.children.map((c) => c.id),
+        startDate: "2025-01-05",
+        timezone: "Asia/Tokyo",
+      })
+      .expect(201);
+    expect(
+      await prisma.recurringClass.count({
+        where: { subscriptionId: f.subscription.id },
+      }),
+    ).toBe(1);
+    const classes = await prisma.class.findMany();
+    expect(classes.map(({ dateTime }) => dateTime?.toISOString())).toEqual([
+      "2025-01-05T01:00:00.000Z",
+    ]);
+  });
 
   it("succeed creating recurring class when slot exists", async () => {
     const authCookie = await createAdminAuthCookie();
@@ -912,8 +950,9 @@ describe("PUT /recurring-classes/:id", () => {
       },
     });
 
-    const startDate = new Date(Date.now() + 8 * 24 * 60 * 60 * 1000);
-    startDate.setUTCHours(0, 0, 0, 0);
+    const start = new Date(Date.now() + 8 * 24 * 60 * 60 * 1000);
+    start.setUTCHours(0, 0, 0, 0);
+    const startDate = nextWorkingInstant(start);
     const startDateStr = startDate.toISOString().slice(0, 10);
     const weekday = startDate.getUTCDay();
     const startTime = "14:00";

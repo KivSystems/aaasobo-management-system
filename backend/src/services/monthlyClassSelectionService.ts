@@ -10,10 +10,8 @@ import {
   nDaysLater,
   toJstDateKey,
 } from "../utils/dateUtils";
-import {
-  NO_CLASS_EVENT_NAME,
-  REBOOKABLE_NO_CLASS_EVENT_NAME,
-} from "../utils/commonUtils";
+import { isClosureEvent } from "../../../shared/utils/businessCalendar";
+import { getEffectiveBusinessSchedules } from "./scheduleService";
 import { getInstructorAvailableSlots } from "./instructorScheduleService";
 
 const MONTHLY_CLASS_COUNT = 2;
@@ -146,15 +144,7 @@ async function getAvailableOccurrences(
   const through = toJstDateKey(end);
   const instructorIds = [...new Set(occurrences.map((o) => o.instructorId))];
   const [closures, conflicts, slots] = await Promise.all([
-    tx.schedule.findMany({
-      where: {
-        date: { gte: new Date(from), lt: new Date(through) },
-        event: {
-          name: { in: [NO_CLASS_EVENT_NAME, REBOOKABLE_NO_CLASS_EVENT_NAME] },
-        },
-      },
-      select: { date: true },
-    }),
+    getEffectiveBusinessSchedules(from, through, tx),
     tx.class.findMany({
       where: {
         instructorId: { in: instructorIds },
@@ -195,7 +185,9 @@ async function getAvailableOccurrences(
   ]);
 
   const closureDates = new Set(
-    closures.map(({ date }) => date.toISOString().slice(0, 10)),
+    closures
+      .filter(({ event }) => isClosureEvent(event.name))
+      .map(({ date }) => date.toISOString().slice(0, 10)),
   );
   const conflictingSlots = new Set(
     conflicts.map(
